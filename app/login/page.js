@@ -4,9 +4,10 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import Image from "next/image";
+import GoogleSignInButton from "@/components/GoogleSignInButton";
 
 export default function Login() {
-  const { user, roster, loading, signInWithGoogle } = useAuth();
+  const { user, roster, loading } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
@@ -23,12 +24,7 @@ export default function Login() {
           roster yet. Ask your teacher to add it.
         </p>
       ) : (
-        <button
-          onClick={signInWithGoogle}
-          className="px-6 py-3 rounded-lg bg-off-white text-blue text-lg font-medium"
-        >
-          Sign in with Google
-        </button>
+        <GoogleSignInButton />
       )}
     </main>
   );
