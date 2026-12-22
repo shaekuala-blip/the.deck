@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
+import Link from "next/link";
 import Image from "next/image";
 import GoogleSignInButton from "@/components/GoogleSignInButton";
 
@@ -26,6 +27,10 @@ export default function Login() {
       ) : (
         <GoogleSignInButton />
       )}
+
+      <Link href="/privacy" className="text-sm underline text-off-white">
+        Privacy
+      </Link>
     </main>
   );
 }
