@@ -62,7 +62,7 @@ function buildRound(cards, layout) {
 // cards: up to 4 {id, word, definition}. onResult(allCorrect) fires every
 // time Submit is pressed. disabled freezes the board (e.g. once an opponent
 // has already won a duel).
-export default function MatchingBoard({ cards, onResult, disabled = false }) {
+export default function MatchingBoard({ cards, onResult, disabled = false, instruction = null }) {
   const [layout, setLayout] = useState(computeLayout);
   const [round, setRound] = useState(() => buildRound(cards, computeLayout()));
   const [pairs, setPairs] = useState([]);
@@ -207,9 +207,20 @@ export default function MatchingBoard({ cards, onResult, disabled = false }) {
   }
 
   const allPaired = round.tiles.length === 0 && pairs.length === cards.length;
+  const showSubmit = allPaired && !disabled;
+
+  // On a phone the instruction sits above the board and Submit sits below it.
+  // On a desktop screen both move into a column beside the board.
+  const submitButton = (
+    <button onClick={handleSubmit} className="px-5 py-2 rounded-lg bg-green-light text-green-dark text-sm">
+      Submit
+    </button>
+  );
+  const wrongMessage = <p className="text-sm text-red">Not all correct yet -- fix and resubmit</p>;
 
   return (
-    <div className="flex flex-col items-center gap-4">
+    <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6">
+      {instruction && <p className="sm:hidden text-sm text-off-white text-center">{instruction}</p>}
       <div
         ref={containerRef}
         style={{ width: layout.containerW, height: layout.containerH, touchAction: "none" }}
@@ -265,12 +276,18 @@ export default function MatchingBoard({ cards, onResult, disabled = false }) {
         ))}
       </div>
 
-      {allPaired && !disabled && (
-        <button onClick={handleSubmit} className="px-5 py-2 rounded-lg bg-green-light text-green-dark text-sm">
-          Submit
-        </button>
+      {(showSubmit || wrongFlash) && (
+        <div className="sm:hidden flex flex-col items-center gap-4">
+          {showSubmit && submitButton}
+          {wrongFlash && wrongMessage}
+        </div>
       )}
-      {wrongFlash && <p className="text-sm text-red">Not all correct yet -- fix and resubmit</p>}
+
+      <div className="hidden sm:flex flex-col items-start gap-4 w-52">
+        {instruction && <p className="text-sm text-off-white">{instruction}</p>}
+        {showSubmit && submitButton}
+        {wrongFlash && wrongMessage}
+      </div>
     </div>
   );
 }
