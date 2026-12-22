@@ -11,18 +11,14 @@ import ActiveUsersList from "@/components/ActiveUsersList";
 
 const ENTRANCES = [
   { href: "/daily", label: "The Daily Card" },
-  { href: "/practice", label: "Mastery" },
   { href: "/duel", label: "Duel" },
+  { href: "/practice", label: "Mastery" },
 ];
 
 const cardShadow = "5px 0 2px 0 var(--color-green-dark)";
 
-// Builds one ordered list: [left half of the deck] + [3 entrances] + [right
-// half], with the entrances landing exactly in the middle. If the deck has
-// an odd number of cards, the right side gets the extra one, per the
-// decision to just pick a side rather than leave it ambiguous. Both the
-// desktop fan and the mobile swipe-through use this same order, so the
-// entrances land "in the middle" of the mobile sequence too.
+// Builds one ordered list: the 3 entrances first, then the deck's cards.
+// Both the desktop fan and the mobile swipe-through use this same order.
 function buildSequence(deck) {
   const leftCount = Math.floor(deck.cards.length / 2);
   const left = deck.cards.slice(0, leftCount).map((c) => ({ type: "card", key: c.id, card: c }));
@@ -31,24 +27,32 @@ function buildSequence(deck) {
   return [...entrances, ...left, ...right];
 }
 
-// Angle (in degrees) between each pair of neighboring cards. Any gap that
-// touches an entrance card is wider, so the three entrances sit visibly
-// more spread out than the rest of the deck.
-const BASE_GAP_DEG = 4.5;
-const WIDE_GAP_DEG = 30;
-// How far below the cards the fan's pivot point sits. Larger = flatter,
-// gentler curve; smaller = a more dramatic, tighter arc.
-const PIVOT_DISTANCE = 360;
+// The deck's cards and the three entrance cards swing around two different
+// pivot points, so the entrances spread out much more than the deck does.
+//
+// Deck cards: DECK_GAP_DEG apart, centered on DECK_CENTER_DEG, around a
+// pivot DECK_PIVOT px below the top of the card (smaller = tighter fan).
+// Entrance cards: at the fixed ENTRANCE_ANGLES, around a much farther-away
+// pivot (ENTRANCE_PIVOT). A farther pivot spreads the cards out sideways
+// and curves them gently, instead of stacking them tightly.
+const DECK_GAP_DEG = 4.5;
+const DECK_CENTER_DEG = 14;
+const DECK_PIVOT = 360;
+const ENTRANCE_ANGLES = [-31, -19, -7];
+const ENTRANCE_PIVOT = 850;
 
-function computeThetas(sequence) {
-  const gaps = sequence.slice(0, -1).map((item, i) => {
-    const next = sequence[i + 1];
-    return next.type === "entrance" ? WIDE_GAP_DEG : BASE_GAP_DEG;
+// Returns { theta, pivot } for every item in the sequence, in order.
+function computeLayout(sequence) {
+  const deckCount = sequence.filter((item) => item.type === "card").length;
+  let entranceIndex = 0;
+  let deckIndex = 0;
+  return sequence.map((item) => {
+    if (item.type === "entrance") {
+      return { theta: ENTRANCE_ANGLES[entranceIndex++] ?? 0, pivot: ENTRANCE_PIVOT };
+    }
+    const theta = DECK_CENTER_DEG + (deckIndex++ - (deckCount - 1) / 2) * DECK_GAP_DEG;
+    return { theta, pivot: DECK_PIVOT };
   });
-  const cum = [0];
-  gaps.forEach((g) => cum.push(cum[cum.length - 1] + g));
-  const total = cum[cum.length - 1];
-  return cum.map((c) => c - total / 2);
 }
 
 export default function DeckPage() {
@@ -107,7 +111,7 @@ function DeckPageContent() {
   }
 
   const sequence = buildSequence(deck);
-  const thetas = computeThetas(sequence);
+  const layout = computeLayout(sequence);
 
   function toggleFlip(cardId) {
     setFlipped((prev) => {
@@ -126,15 +130,16 @@ function DeckPageContent() {
       <div className="hidden sm:block w-full">
         <div className="relative mx-auto" style={{ width: "100%", maxWidth: 1100, height: 200 }}>
           {sequence.map((item, i) => {
-            const theta = thetas[i];
+            const { theta, pivot } = layout[i];
             const isHovered = hoveredKey === item.key;
-            // Cards nearer the center (smaller |theta|) sit visually on top.
-            const baseZ = Math.round(500 - theta);
+            // Entrances always sit on top of the deck, first entrance highest.
+            // Within the deck, cards further left (smaller theta) sit on top.
+            const baseZ = item.type === "entrance" ? 700 - i : Math.round(500 - theta);
             const sharedStyle = {
               position: "absolute",
               left: "50%",
               bottom: 0,
-              transformOrigin: `50% ${PIVOT_DISTANCE}px`,
+              transformOrigin: `50% ${pivot}px`,
               transform: `translateX(-50%) rotate(${theta}deg) ${isHovered ? "translateY(-24px)" : ""}`,
               zIndex: isHovered ? 999 : baseZ,
               boxShadow: cardShadow,
