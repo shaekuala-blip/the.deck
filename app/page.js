@@ -60,7 +60,6 @@ function DeckChooser() {
     <main className="min-h-dvh bg-green-dark flex flex-col items-center justify-center gap-10 px-6 py-24">
       <Header />
       <div className="text-center">
-        <p className="text-sm text-off-white">Admin</p>
         <h1 className="text-2xl font-medium mt-1 text-off-white">Choose your deck</h1>
       </div>
 
@@ -77,10 +76,6 @@ function DeckChooser() {
           </Link>
         ))}
       </div>
-
-      <Link href="/admin" className="text-sm underline text-off-white">
-        Manage decks and cards
-      </Link>
     </main>
   );
 }
