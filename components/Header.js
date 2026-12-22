@@ -34,7 +34,7 @@ export default function Header() {
 
       {open && (
         <div className="fixed inset-0 z-[1000] flex">
-          <div className="fixed inset-0 bg-green-dark/40" onClick={() => setOpen(false)} />
+          <div className="fixed inset-0" onClick={() => setOpen(false)} />
           <nav className="relative w-56 h-full bg-green-light border-r border-green-light p-6 flex flex-col gap-5">
             <button
               aria-label="Close menu"
