@@ -5,7 +5,6 @@ import Link from "next/link";
 import { getDeck, isDebutToday } from "@/lib/decks";
 import { getTodayResult, recordTodayResult, getDailyLeaderboard } from "@/lib/dailyPuzzle";
 import { effectiveDeckId } from "@/lib/activeDeck";
-import { fitTextSizeClass } from "@/lib/textFit";
 import Header from "@/components/Header";
 import FlashCard from "@/components/FlashCard";
 import Leaderboard from "@/components/Leaderboard";
@@ -25,6 +24,24 @@ export default function Daily() {
     </AuthGate>
   );
 }
+
+// The daily card is shown much larger than the other cards, so its text can
+// be larger too. Same idea as fitTextSizeClass, just a step up in size.
+function bigTextClass(text) {
+  const len = (text || "").length;
+  if (len <= 40) return "text-3xl";
+  if (len <= 90) return "text-2xl";
+  if (len <= 160) return "text-xl";
+  return "text-lg";
+}
+
+// Same 5:7 ratio as every other card (width:height). The height shrinks on
+// short screens so the card and the answer box both stay on screen.
+const DAILY_CARD_HEIGHT = "min(32rem, 55dvh)";
+const DAILY_CARD_STYLE = {
+  height: DAILY_CARD_HEIGHT,
+  width: `calc(${DAILY_CARD_HEIGHT} * 5 / 7)`,
+};
 
 function DailyContent() {
   // AuthGate guarantees roster is non-null by the time this renders.
@@ -157,10 +174,9 @@ function DailyGame({ deckId, cards, roster }) {
           New card debut
         </p>
       )}
-      <p className="text-sm text-off-white">Today's puzzle · type the word</p>
 
-      <FlashCard gold={isDebut} size="md">
-        <p className={fitTextSizeClass(card.definition)}>{card.definition}</p>
+      <FlashCard gold={isDebut} style={DAILY_CARD_STYLE} className="px-6">
+        <p className={bigTextClass(card.definition)}>{card.definition}</p>
       </FlashCard>
 
       <form onSubmit={submit} className="flex flex-col items-center gap-3 w-72">
