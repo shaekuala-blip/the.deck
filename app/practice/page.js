@@ -167,9 +167,12 @@ function MatchingMode({ deck, onExit }) {
 
   return (
     <div className="flex flex-col items-center gap-4">
-      <p className="text-sm text-off-white">Drag any two tiles together to pair them</p>
-
-      <MatchingBoard cards={round} onResult={handleResult} disabled={won} />
+      <MatchingBoard
+        cards={round}
+        onResult={handleResult}
+        disabled={won}
+        instruction="Drag any two tiles together to pair them"
+      />
 
       {won && (
         <div className="flex flex-col items-center gap-3">
