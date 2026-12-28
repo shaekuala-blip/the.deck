@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { getDeck, addCard, deleteCard, isDebutToday, addGroup, setCardGroup } from "@/lib/decks";
+import { LINK_BUTTON } from "@/lib/styles";
 import Header from "@/components/Header";
 import AuthGate from "@/components/AuthGate";
 
@@ -184,7 +185,7 @@ function DeckAdminContent() {
         )}
       </div>
 
-      <Link href="/admin" className="text-sm underline text-off-white">
+      <Link href="/admin" className={LINK_BUTTON}>
         Back to all decks
       </Link>
     </main>
