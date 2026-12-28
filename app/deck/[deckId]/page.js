@@ -8,6 +8,9 @@ import Header from "@/components/Header";
 import AuthGate from "@/components/AuthGate";
 import { useAuth } from "@/components/AuthProvider";
 import ActiveUsersList from "@/components/ActiveUsersList";
+import { displayText } from "@/lib/displayText";
+import { LINK_BUTTON } from "@/lib/styles";
+import { bigCardSizes } from "@/lib/bigCard";
 
 const ENTRANCES = [
   { href: "/daily", label: "The Daily Card" },
@@ -16,6 +19,10 @@ const ENTRANCES = [
 ];
 
 const cardShadow = "5px 0 2px 0 var(--color-green-dark)";
+
+// The one card shown at a time on a phone: as big as the screen allows, same
+// 5:7 playing-card ratio as everywhere else.
+const MOBILE_CARD = bigCardSizes(62).card;
 
 // Builds one ordered list: the 3 entrances first, then the deck's cards.
 // Both the desktop fan and the mobile swipe-through use this same order.
@@ -32,14 +39,18 @@ function buildSequence(deck) {
 //
 // Deck cards: DECK_GAP_DEG apart, centered on DECK_CENTER_DEG, around a
 // pivot DECK_PIVOT px below the top of the card (smaller = tighter fan).
-// Entrance cards: at the fixed ENTRANCE_ANGLES, around a much farther-away
-// pivot (ENTRANCE_PIVOT). A farther pivot spreads the cards out sideways
-// and curves them gently, instead of stacking them tightly.
+// Entrance cards: at the fixed ENTRANCE_ANGLES, around a far-away pivot
+// (ENTRANCE_PIVOT). The farther the pivot, the wider the cards spread
+// sideways for the same angle, and the gentler their curve. With these
+// numbers the entrances just barely overlap.
+// FAN_SHIFT_X moves both pivots to the right of the page's center.
 const DECK_GAP_DEG = 4.5;
-const DECK_CENTER_DEG = 14;
+const DECK_CENTER_DEG = 28;
 const DECK_PIVOT = 360;
-const ENTRANCE_ANGLES = [-31, -19, -7];
-const ENTRANCE_PIVOT = 850;
+const ENTRANCE_ANGLES = [-17, -8.5, 0];
+const ENTRANCE_PIVOT = 1600;
+const FAN_SHIFT_X = 110;
+const FAN_DESIGN_WIDTH = 1100; // the fan is drawn for this width, then scaled down on narrower screens
 
 // Returns { theta, pivot } for every item in the sequence, in order.
 function computeLayout(sequence) {
@@ -63,6 +74,20 @@ export default function DeckPage() {
   );
 }
 
+// On screens narrower than the fan, shrink the whole fan to fit.
+function useFanScale() {
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    function update() {
+      setScale(Math.min(1, window.innerWidth / FAN_DESIGN_WIDTH));
+    }
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  return scale;
+}
+
 function DeckPageContent() {
   const { deckId } = useParams();
   const { roster } = useAuth();
@@ -70,6 +95,7 @@ function DeckPageContent() {
   const [flipped, setFlipped] = useState(() => new Set());
   const [deck, setDeck] = useState(null);
   const [loading, setLoading] = useState(true);
+  const fanScale = useFanScale();
 
   useEffect(() => {
     let active = true;
@@ -101,11 +127,12 @@ function DeckPageContent() {
 
   if (!deck) {
     return (
-      <main className="min-h-dvh bg-green-dark flex items-center justify-center px-6 text-center">
+      <main className="min-h-dvh bg-green-dark flex flex-col items-center justify-center gap-4 px-6 text-center">
         <Header />
         <p className="text-off-white text-sm">
-          That deck doesn't exist. <Link href="/" className="underline">Go back</Link>
+          That deck doesn't exist.
         </p>
+        <Link href="/" className={LINK_BUTTON}>Go back</Link>
       </main>
     );
   }
@@ -128,7 +155,16 @@ function DeckPageContent() {
       <ActiveUsersList deckId={deckId} deckName={deck.name} me={roster} />
 
       <div className="hidden sm:block w-full">
-        <div className="relative mx-auto" style={{ width: "100%", maxWidth: 1100, height: 200 }}>
+        <div
+          className="relative mx-auto"
+          style={{
+            width: "100%",
+            maxWidth: FAN_DESIGN_WIDTH,
+            height: 200,
+            transform: `scale(${fanScale})`,
+            transformOrigin: "50% 100%",
+          }}
+        >
           {sequence.map((item, i) => {
             const { theta, pivot } = layout[i];
             const isHovered = hoveredKey === item.key;
@@ -137,7 +173,7 @@ function DeckPageContent() {
             const baseZ = item.type === "entrance" ? 700 - i : Math.round(500 - theta);
             const sharedStyle = {
               position: "absolute",
-              left: "50%",
+              left: `calc(50% + ${FAN_SHIFT_X}px)`,
               bottom: 0,
               transformOrigin: `50% ${pivot}px`,
               transform: `translateX(-50%) rotate(${theta}deg) ${isHovered ? "translateY(-24px)" : ""}`,
@@ -184,13 +220,13 @@ function DeckPageContent() {
                     style={{ backfaceVisibility: "hidden" }}
                     className="absolute inset-0 rounded-xl bg-off-white flex items-center justify-center text-center px-3"
                   >
-                    <span className="text-4xl font-medium text-blue">{card.word}</span>
+                    <span className="text-4xl font-medium text-blue">{displayText(card.word)}</span>
                   </div>
                   <div
                     style={{ backfaceVisibility: "hidden", transform: "rotateY(180deg)" }}
                     className="absolute inset-0 rounded-xl bg-off-white flex items-center justify-center text-center px-3"
                   >
-                    <span className="text-xl text-blue">{card.definition}</span>
+                    <span className="text-xl text-blue">{displayText(card.definition)}</span>
                   </div>
                 </div>
               </div>
@@ -230,16 +266,16 @@ function MobileDeck({ sequence, flipped, onToggleFlip }) {
       {item.type === "entrance" ? (
         <Link
           href={item.entrance.href}
-          style={{ boxShadow: cardShadow }}
-          className="relative w-60 h-[21rem] rounded-xl bg-off-white flex items-center justify-center text-center px-3"
+          style={{ boxShadow: cardShadow, ...MOBILE_CARD }}
+          className="relative rounded-xl bg-off-white flex items-center justify-center text-center px-3"
         >
           <span className="text-4xl font-medium text-red px-2">{item.entrance.label}</span>
         </Link>
       ) : (
         <div
           onClick={() => onToggleFlip(item.card.id)}
-          style={{ boxShadow: cardShadow }}
-          className="relative w-60 h-[21rem] rounded-xl cursor-pointer"
+          style={{ boxShadow: cardShadow, ...MOBILE_CARD }}
+          className="relative rounded-xl cursor-pointer"
         >
           <div
             style={{
@@ -253,20 +289,18 @@ function MobileDeck({ sequence, flipped, onToggleFlip }) {
               style={{ backfaceVisibility: "hidden" }}
               className="absolute inset-0 rounded-xl bg-off-white flex items-center justify-center text-center px-3"
             >
-              <span className="text-4xl font-medium text-blue">{item.card.word}</span>
+              <span className="text-4xl font-medium text-blue">{displayText(item.card.word)}</span>
             </div>
             <div
               style={{ backfaceVisibility: "hidden", transform: "rotateY(180deg)" }}
               className="absolute inset-0 rounded-xl bg-off-white flex items-center justify-center text-center px-3"
             >
-              <span className="text-xl text-blue">{item.card.definition}</span>
+              <span className="text-2xl text-blue">{displayText(item.card.definition)}</span>
             </div>
           </div>
         </div>
       )}
-      <p className="text-xs text-off-white">
-        {index + 1} / {sequence.length} · swipe to browse
-      </p>
+      <p className="text-sm text-off-white">Swipe left</p>
     </div>
   );
 }
