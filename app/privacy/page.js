@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
+import { LINK_BUTTON } from "@/lib/styles";
 
 // Public page: no sign-in required, so parents and district reviewers can
 // read it. Edit the values below, then redeploy.
@@ -128,7 +129,7 @@ export default function Privacy() {
           district unless the district has approved it.
         </p>
 
-        <Link href="/login" className="text-sm underline self-center">Back to sign in</Link>
+        <Link href="/login" className={`${LINK_BUTTON} self-center`}>Back to sign in</Link>
       </div>
     </main>
   );
