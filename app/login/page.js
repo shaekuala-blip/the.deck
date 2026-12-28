@@ -6,6 +6,7 @@ import { useAuth } from "@/components/AuthProvider";
 import Link from "next/link";
 import Image from "next/image";
 import GoogleSignInButton from "@/components/GoogleSignInButton";
+import { LINK_BUTTON } from "@/lib/styles";
 
 export default function Login() {
   const { user, roster, loading } = useAuth();
@@ -28,8 +29,8 @@ export default function Login() {
         <GoogleSignInButton />
       )}
 
-      <Link href="/privacy" className="text-sm underline text-off-white">
-        Privacy
+      <Link href="/privacy" className={LINK_BUTTON}>
+        Privacy Information
       </Link>
     </main>
   );
