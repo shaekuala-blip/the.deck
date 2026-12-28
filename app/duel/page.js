@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { getDeck, pickRoundCardIds } from "@/lib/decks";
+import { LINK_BUTTON } from "@/lib/styles";
 import { getDuelLadder } from "@/lib/duelLadder";
 import { effectiveDeckId } from "@/lib/activeDeck";
 import { useActiveUsers, presenceLabel } from "@/lib/presence";
@@ -78,7 +79,7 @@ function DuelContent() {
         <p className="text-off-white text-sm max-w-xs">
           Pick a deck first from "Choose Your Deck" on the home page.
         </p>
-        <Link href="/" className="text-sm underline text-off-white">Go there now</Link>
+        <Link href="/" className={LINK_BUTTON}>Go there now</Link>
       </main>
     );
   }
