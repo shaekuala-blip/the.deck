@@ -5,15 +5,21 @@ import Link from "next/link";
 import { getDeck, isDebutToday } from "@/lib/decks";
 import { getTodayResult, recordTodayResult, getDailyLeaderboard } from "@/lib/dailyPuzzle";
 import { effectiveDeckId } from "@/lib/activeDeck";
+import { centralDayNumber } from "@/lib/centralTime";
+import { displayText } from "@/lib/displayText";
+import { LINK_BUTTON } from "@/lib/styles";
+import { BIG_CARD_STYLE, bigTextClass } from "@/lib/bigCard";
 import Header from "@/components/Header";
 import FlashCard from "@/components/FlashCard";
 import Leaderboard from "@/components/Leaderboard";
+import InstructionsModal, { instructionsKey, instructionsSuppressed } from "@/components/InstructionsModal";
 import AuthGate from "@/components/AuthGate";
 import { useAuth } from "@/components/AuthProvider";
 
 // Same card for every student in the group: pick deterministically by day.
+// The day changes at midnight Central time.
 function dailyCard(cards) {
-  const dayNum = Math.floor(Date.now() / 86400000);
+  const dayNum = centralDayNumber();
   return cards[dayNum % cards.length];
 }
 
@@ -24,24 +30,6 @@ export default function Daily() {
     </AuthGate>
   );
 }
-
-// The daily card is shown much larger than the other cards, so its text can
-// be larger too. Same idea as fitTextSizeClass, just a step up in size.
-function bigTextClass(text) {
-  const len = (text || "").length;
-  if (len <= 40) return "text-3xl";
-  if (len <= 90) return "text-2xl";
-  if (len <= 160) return "text-xl";
-  return "text-lg";
-}
-
-// Same 5:7 ratio as every other card (width:height). The height shrinks on
-// short screens so the card and the answer box both stay on screen.
-const DAILY_CARD_HEIGHT = "min(32rem, 55dvh)";
-const DAILY_CARD_STYLE = {
-  height: DAILY_CARD_HEIGHT,
-  width: `calc(${DAILY_CARD_HEIGHT} * 5 / 7)`,
-};
 
 function DailyContent() {
   // AuthGate guarantees roster is non-null by the time this renders.
@@ -82,7 +70,7 @@ function DailyContent() {
         <p className="text-off-white text-sm max-w-xs">
           Pick a deck first from "Choose Your Deck" on the home page.
         </p>
-        <Link href="/" className="text-sm underline text-off-white">Go there now</Link>
+        <Link href="/" className={LINK_BUTTON}>Go there now</Link>
       </main>
     );
   }
@@ -93,7 +81,12 @@ function DailyContent() {
 function DailyGame({ deckId, cards, roster }) {
   const [card] = useState(() => dailyCard(cards));
   const [guess, setGuess] = useState("");
-  const [startedAt] = useState(() => Date.now());
+  // The clock starts when the student presses "Okay" on the instructions (or
+  // right away if they chose not to see them). null = not started yet.
+  const instructionsStorageKey = instructionsKey(roster.email, "daily");
+  const [startedAt, setStartedAt] = useState(() =>
+    instructionsSuppressed(instructionsKey(roster.email, "daily")) ? Date.now() : null
+  );
   const [result, setResult] = useState(null); // null | "correct" | "wrong"
   const [elapsed, setElapsed] = useState(0);
   // undefined = haven't checked yet, null = checked and NOT played today,
@@ -115,7 +108,7 @@ function DailyGame({ deckId, cards, roster }) {
     if (result === "correct") return;
     const correct = guess.trim().toLowerCase() === card.word.toLowerCase();
     if (correct) {
-      const secs = Number(((Date.now() - startedAt) / 1000).toFixed(1));
+      const secs = Number(((Date.now() - (startedAt ?? Date.now())) / 1000).toFixed(1));
       setElapsed(secs);
       setResult("correct");
       await recordTodayResult(deckId, roster.email, roster.name, secs);
@@ -160,7 +153,26 @@ function DailyGame({ deckId, cards, roster }) {
         </p>
         <h1 className="text-3xl font-medium text-off-white">{finalTime}s</h1>
         <Leaderboard title="Today's speed board" rows={board} />
-        <Link href="/" className="text-sm underline text-off-white mt-4">Back to the deck</Link>
+        <Link href="/" className={`${LINK_BUTTON} mt-4`}>Back to the deck</Link>
+      </main>
+    );
+  }
+
+  // Instructions come first, and the card stays hidden until the student
+  // presses "Okay", so nobody gets extra reading time before the clock starts.
+  if (startedAt === null) {
+    return (
+      <main className="min-h-dvh bg-green-dark">
+        <Header />
+        <InstructionsModal
+          storageKey={instructionsStorageKey}
+          title="The Daily Card"
+          onOkay={() => setStartedAt(Date.now())}
+        >
+          <p>You will see a definition on a card. Type the word it describes, then press Submit.</p>
+          <p>Your clock starts when you press Okay and stops when you get it right. Wrong answers do not end the game, but the clock keeps running.</p>
+          <p>You get one game per day. The fastest times go to the top of today&apos;s speed board.</p>
+        </InstructionsModal>
       </main>
     );
   }
@@ -175,13 +187,14 @@ function DailyGame({ deckId, cards, roster }) {
         </p>
       )}
 
-      <FlashCard gold={isDebut} style={DAILY_CARD_STYLE} className="px-6">
-        <p className={bigTextClass(card.definition)}>{card.definition}</p>
+      <FlashCard gold={isDebut} style={BIG_CARD_STYLE} className="px-6">
+        <p className={bigTextClass(displayText(card.definition))}>{displayText(card.definition)}</p>
       </FlashCard>
 
       <form onSubmit={submit} className="flex flex-col items-center gap-3 w-72">
         <input
           ref={inputRef}
+          autoFocus
           value={guess}
           onChange={(e) => setGuess(e.target.value)}
           placeholder="Your answer"
