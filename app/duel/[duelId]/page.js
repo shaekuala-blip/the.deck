@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { getDeck } from "@/lib/decks";
+import { LINK_BUTTON } from "@/lib/styles";
 import { getDuelLadder, recordDuelResult } from "@/lib/duelLadder";
 import { createClient } from "@/lib/supabase/client";
 import Header from "@/components/Header";
@@ -121,7 +122,7 @@ function DuelMatchContent() {
       <main className="min-h-dvh bg-green-dark flex flex-col items-center justify-center gap-4 px-6 text-center">
         <Header />
         <p className="text-off-white text-sm">This duel link isn't valid.</p>
-        <Link href="/duel" className="text-sm underline text-off-white">Back to Duel</Link>
+        <Link href="/duel" className={LINK_BUTTON}>Back to Duel</Link>
       </main>
     );
   }
@@ -150,7 +151,7 @@ function DuelMatchContent() {
           rows={rows}
           emptyMessage={ladder === null ? "Updating the ladder..." : "No duels yet"}
         />
-        <Link href="/duel" className="text-sm underline text-off-white mt-2">Back to Duel</Link>
+        <Link href="/duel" className={`${LINK_BUTTON} mt-2`}>Back to Duel</Link>
       </main>
     );
   }
