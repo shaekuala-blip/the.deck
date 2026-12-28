@@ -3,14 +3,21 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { getDeck } from "@/lib/decks";
-import { logPracticeToday, computeStreak, getPracticeLog } from "@/lib/streak";
+import { logPractice } from "@/lib/streak";
 import { effectiveDeckId } from "@/lib/activeDeck";
-import { fitTextSizeClass } from "@/lib/textFit";
+import { displayText } from "@/lib/displayText";
+import { LINK_BUTTON } from "@/lib/styles";
+import { bigCardSizes, bigTextClass } from "@/lib/bigCard";
 import Header from "@/components/Header";
 import FlashCard from "@/components/FlashCard";
 import MatchingBoard from "@/components/MatchingBoard";
+import InstructionsModal, { instructionsKey, instructionsSuppressed } from "@/components/InstructionsModal";
 import AuthGate from "@/components/AuthGate";
 import { useAuth } from "@/components/AuthProvider";
+
+// Expert mode has more under the card than the Daily does, so the card is a
+// little smaller than the Daily Card on short screens.
+const EXPERT_SIZES = bigCardSizes(46);
 
 export default function Practice() {
   return (
@@ -60,7 +67,7 @@ function PracticeContent() {
         <p className="text-off-white text-sm max-w-xs">
           Pick a deck first from "Choose Your Deck" on the home page.
         </p>
-        <Link href="/" className="text-sm underline text-off-white">Go there now</Link>
+        <Link href="/" className={LINK_BUTTON}>Go there now</Link>
       </main>
     );
   }
@@ -92,8 +99,8 @@ function PracticeContent() {
         </>
       )}
 
-      {mode === "matching" && <MatchingMode deck={deck} onExit={() => setMode(null)} />}
-      {mode === "expert" && <ExpertMode deck={deck} onExit={() => setMode(null)} />}
+      {mode === "matching" && <MatchingMode deck={deck} deckId={deckId} onExit={() => setMode(null)} />}
+      {mode === "expert" && <ExpertMode deck={deck} deckId={deckId} roster={roster} onExit={() => setMode(null)} />}
     </main>
   );
 }
@@ -113,7 +120,7 @@ function pickRoundCards(deck, groupId) {
   return shuffle(pool).slice(0, Math.min(4, pool.length));
 }
 
-function MatchingMode({ deck, onExit }) {
+function MatchingMode({ deck, deckId, onExit }) {
   const eligibleGroups = (deck.groups || []).filter(
     (g) => deck.cards.filter((c) => c.groupId === g.id).length >= 2
   );
@@ -134,7 +141,7 @@ function MatchingMode({ deck, onExit }) {
 
   function handleResult(allCorrect) {
     if (allCorrect) {
-      logPracticeToday();
+      logPractice(deckId);
       setWon(true);
     }
   }
@@ -160,48 +167,54 @@ function MatchingMode({ deck, onExit }) {
             ))}
           </div>
         )}
-        <button onClick={onExit} className="text-sm underline text-off-white">Change mode</button>
+        <button onClick={onExit} className={LINK_BUTTON}>Change mode</button>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col items-center gap-4">
-      <MatchingBoard
-        cards={round}
-        onResult={handleResult}
-        disabled={won}
-        instruction="Drag any two tiles together to pair them"
-      />
-
-      {won && (
-        <div className="flex flex-col items-center gap-3">
-          <p className="text-off-white text-sm">All matched correctly!</p>
-          <button onClick={newRound} className="px-4 py-2 rounded-lg bg-off-white text-blue text-sm">
-            New round
+    <MatchingBoard
+      cards={round}
+      onResult={handleResult}
+      disabled={won}
+      instruction="Drag any two tiles together to pair them"
+      controls={
+        <>
+          <button onClick={() => setGroupId(null)} className={`${LINK_BUTTON} text-center`}>
+            Change category
           </button>
-        </div>
-      )}
-
-      <button onClick={() => setGroupId(null)} className="text-sm underline text-off-white">
-        Change category
-      </button>
-      <button onClick={onExit} className="text-sm underline text-off-white">Change mode</button>
-    </div>
+          <button onClick={onExit} className={`${LINK_BUTTON} text-center`}>Change mode</button>
+        </>
+      }
+      statusPanel={
+        won && (
+          <>
+            <p className="text-off-white text-sm">All matched correctly!</p>
+            <button onClick={newRound} className="px-4 py-2 rounded-lg bg-off-white text-blue text-sm">
+              New round
+            </button>
+          </>
+        )
+      }
+    />
   );
 }
 
 // ---------------------------------------------------------------------------
 // Expert mode: same interaction as the daily puzzle (type the word from the
 // definition), but works through the entire deck instead of one card a day.
-// Streak display removed for now per request -- streak is still logged.
+// Uses the same big card as the Daily Card.
 // ---------------------------------------------------------------------------
-function ExpertMode({ deck, onExit }) {
+function ExpertMode({ deck, deckId, roster, onExit }) {
   const [order] = useState(() => shuffle(deck.cards));
   const [index, setIndex] = useState(0);
   const [guess, setGuess] = useState("");
   const [wrong, setWrong] = useState(false);
-  const [startedAt] = useState(() => Date.now());
+  // The clock starts when the student presses "Okay" on the instructions (or
+  // right away if they chose not to see them). null = not started yet.
+  const storageKey = instructionsKey(roster.email, "expert");
+  const [startedAt, setStartedAt] = useState(() => (instructionsSuppressed(storageKey) ? Date.now() : null));
+  const [totalSecs, setTotalSecs] = useState(null);
   const [done, setDone] = useState(false);
   const inputRef = useRef(null);
 
@@ -221,39 +234,55 @@ function ExpertMode({ deck, onExit }) {
     setWrong(false);
     setGuess("");
     if (index + 1 >= order.length) {
-      logPracticeToday();
+      logPractice(deckId);
+      setTotalSecs(((Date.now() - (startedAt ?? Date.now())) / 1000).toFixed(1));
       setDone(true);
     } else {
       setIndex(index + 1);
     }
   }
 
+  if (startedAt === null) {
+    return (
+      <InstructionsModal
+        storageKey={storageKey}
+        title="Expert mode"
+        onOkay={() => setStartedAt(Date.now())}
+      >
+        <p>You will see a definition on a card. Type the word it describes, then press Submit.</p>
+        <p>A wrong answer lets you try again. You work through every card in the deck once, in a random order.</p>
+        <p>Your clock starts when you press Okay. Your total time is shown at the end, and finishing the deck counts toward your streak.</p>
+      </InstructionsModal>
+    );
+  }
+
   if (done) {
-    const totalSecs = ((Date.now() - startedAt) / 1000).toFixed(1);
     return (
       <div className="flex flex-col items-center gap-4 text-center">
         <p className="text-sm text-off-white">Deck complete</p>
         <h2 className="text-2xl font-medium text-off-white">{totalSecs}s total</h2>
-        <button onClick={onExit} className="text-sm underline text-off-white mt-2">Change mode</button>
+        <button onClick={onExit} className={`${LINK_BUTTON} mt-2`}>Change mode</button>
       </div>
     );
   }
+
+  const shown = displayText(card.definition);
 
   return (
     <div className="flex flex-col items-center gap-6">
       <p className="text-sm text-off-white">Card {index + 1} of {order.length}</p>
 
-      <FlashCard size="md">
-        <p className={fitTextSizeClass(card.definition)}>{card.definition}</p>
+      <FlashCard style={EXPERT_SIZES.card} className="px-6">
+        <p className={bigTextClass(shown)}>{shown}</p>
       </FlashCard>
 
-      <form onSubmit={submit} className="flex flex-col items-center gap-3 w-72">
+      <form onSubmit={submit} style={EXPERT_SIZES.input} className="flex flex-col items-center gap-3 max-w-full">
         <input
           ref={inputRef}
           value={guess}
           onChange={(e) => setGuess(e.target.value)}
           placeholder="Your answer"
-          className="w-full border border-blue bg-off-white rounded-lg px-3 py-2 text-center text-blue"
+          className="w-full border border-blue bg-off-white rounded-lg px-3 py-3 text-lg text-center text-blue"
         />
         <button type="submit" className="px-5 py-2 rounded-lg bg-green-light text-green-dark text-sm">
           Submit
@@ -261,7 +290,7 @@ function ExpertMode({ deck, onExit }) {
         {wrong && <p className="text-sm text-red">Not quite — try again</p>}
       </form>
 
-      <button onClick={onExit} className="text-sm underline text-off-white">Change mode</button>
+      <button onClick={onExit} className={LINK_BUTTON}>Change mode</button>
     </div>
   );
 }
