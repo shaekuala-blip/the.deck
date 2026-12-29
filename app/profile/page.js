@@ -6,6 +6,7 @@ import { getMyStreak } from "@/lib/streak";
 import { getDuelLadder } from "@/lib/duelLadder";
 import { getDailyLeaderboard } from "@/lib/dailyPuzzle";
 import { effectiveDeckId } from "@/lib/activeDeck";
+import { displayName } from "@/lib/displayName";
 import { createClient } from "@/lib/supabase/client";
 import Header from "@/components/Header";
 import AuthGate from "@/components/AuthGate";
@@ -135,7 +136,7 @@ function AdminProfile({ roster }) {
 
   return (
     <div className="bg-off-white rounded-xl p-6 w-full max-w-xs flex flex-col gap-4 text-left">
-      <Row label="Name" value={roster.name} />
+      <Row label="Name" value={displayName(roster) || roster.name} />
       <Row label="Email" value={roster.email} />
       {deckId && (
         <>
@@ -144,7 +145,7 @@ function AdminProfile({ roster }) {
         </>
       )}
       <form onSubmit={save} className="flex flex-col gap-2">
-        <label className="text-xs text-blue/70">Honorific (shown in the active users list)</label>
+        <label className="text-xs text-blue/70">Honorific (students see you as, for example, "Ms. Fox")</label>
         <div className="flex gap-2">
           <input
             value={honorific}
