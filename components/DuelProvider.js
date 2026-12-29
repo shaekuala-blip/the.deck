@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/AuthProvider";
+import { presenceLabel } from "@/lib/presence";
 
 const DuelContext = createContext(null);
 
@@ -55,14 +56,14 @@ export function DuelProvider({ children }) {
 
   function sendChallenge(target, deckId, cardIds, groupName) {
     const duelId = crypto.randomUUID();
-    setOutgoing({ duelId, targetEmail: target.email, targetName: presenceFirstName(target), status: "waiting", deckId, cardIds });
+    setOutgoing({ duelId, targetEmail: target.email, targetName: presenceLabel(target), status: "waiting", deckId, cardIds });
     const targetChannel = supabase.channel(`user:${target.email}`);
     targetChannel.subscribe((status) => {
       if (status === "SUBSCRIBED") {
         targetChannel.send({
           type: "broadcast",
           event: "challenge",
-          payload: { duelId, fromEmail: roster.email, fromName: roster.name, deckId, cardIds, groupName },
+          payload: { duelId, fromEmail: roster.email, fromName: presenceLabel(roster), deckId, cardIds, groupName },
         });
         setTimeout(() => supabase.removeChannel(targetChannel), 2000);
       }
@@ -136,10 +137,6 @@ export function DuelProvider({ children }) {
       )}
     </DuelContext.Provider>
   );
-}
-
-function presenceFirstName(person) {
-  return (person.name || person.email || "").trim().split(/\s+/)[0];
 }
 
 export function useDuel() {
