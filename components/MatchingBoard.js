@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import FlashCard from "@/components/FlashCard";
 import { fitTextSizeClass } from "@/lib/textFit";
-import { displayText } from "@/lib/displayText";
+import CardText from "@/components/CardText";
+import { plainText } from "@/lib/displayText";
 
 // ---------------------------------------------------------------------------
 // Layouts. The board looks different depending on the device:
@@ -15,17 +16,25 @@ import { displayText } from "@/lib/displayText";
 //   "stack"  A smaller window or a tablet. Same board, with everything
 //            stacked above and below it.
 //   "narrow" A very narrow browser window. Everything shrinks to fit.
-//   "phone"  A phone. Played sideways (landscape) with the board filling
-//            almost the whole screen. Held upright, a "rotate your phone"
-//            message is shown instead. Cards are turned sideways (7:5) too.
-//            Submit sits in the top-right corner, in line with the burger
-//            menu and logo; the other buttons sit in the bottom-left corner.
+//   "phone"  A phone. The board is ALREADY turned sideways (rotated 90 degrees
+//            with CSS) while the phone stays upright, so the browser's address
+//            bar doesn't eat into the playing space. Players who lock their
+//            screen's rotation can then turn the phone and play with the board
+//            upright. The logo and burger menu stay where they are. Cards are
+//            drawn sideways (7:5) too. If the phone auto-rotates into landscape
+//            instead, a prompt asks them to lock the screen first (or "Play
+//            anyway", which uses a normal landscape layout).
 // ---------------------------------------------------------------------------
 
 const SIDE_COLUMNS_MIN_WIDTH = 1120; // 720 board + two side columns + gaps
-const PHONE_HEADER_SPACE = 68; // room for the burger menu and the logo (Submit goes at the right end)
 const PHONE_BOTTOM_STRIP = 40; // room for the buttons along the bottom edge
 const PHONE_EDGE = 8;
+// Phone held upright (board turned sideways): the burger menu and logo sit in
+// a band along the phone's top edge, which is the left edge of the turned board.
+const PHONE_SIDE_BAND = 68;
+const PHONE_TOP_STRIP = 44; // room for Submit
+// Phone auto-rotated to real landscape ("Play anyway"): header band on top.
+const PHONE_LANDSCAPE_HEADER = 68;
 const PHONE_GAP = 8;
 
 function readEnvironment() {
@@ -41,12 +50,15 @@ function computeLayout() {
   const { w, h, touch } = readEnvironment();
 
   if (touch && Math.min(w, h) < 600) {
-    // Always laid out as if the phone were sideways, even while it is held
-    // upright (the board is hidden then), so rotating just works.
-    const longSide = Math.max(w, h);
-    const shortSide = Math.min(w, h);
-    const containerW = longSide - PHONE_EDGE * 2;
-    const containerH = shortSide - PHONE_HEADER_SPACE - PHONE_BOTTOM_STRIP;
+    const portrait = h > w;
+    // Held upright, the board is drawn on a frame that is as wide as the
+    // screen is tall, then turned 90 degrees to fit.
+    const frameW = portrait ? h : w;
+    const frameH = portrait ? w : h;
+    const boardLeft = portrait ? PHONE_SIDE_BAND : PHONE_EDGE;
+    const boardTop = portrait ? PHONE_TOP_STRIP : PHONE_LANDSCAPE_HEADER;
+    const containerW = frameW - boardLeft - PHONE_EDGE;
+    const containerH = frameH - boardTop - PHONE_BOTTOM_STRIP;
     let tileW = Math.floor((containerW - PHONE_GAP * 5) / 4);
     let tileH = Math.round((tileW * 5) / 7); // sideways card: 7 wide, 5 tall
     const maxTileH = Math.floor((containerH - PHONE_GAP * 3) / 2);
@@ -56,7 +68,13 @@ function computeLayout() {
     }
     return {
       mode: "phone",
-      portrait: h > w,
+      portrait,
+      rotated: portrait,
+      frameW,
+      frameH,
+      boardLeft,
+      boardTop,
+      submitTop: portrait ? 4 : 12,
       containerW,
       containerH,
       tileW,
@@ -128,8 +146,8 @@ function randomPositions(count, tileW, tileH, containerW, containerH) {
 
 function buildRound(cards, layout) {
   const tiles = cards.flatMap((c) => [
-    { id: `${c.id}-term`, cardId: c.id, kind: "term", label: displayText(c.word) },
-    { id: `${c.id}-def`, cardId: c.id, kind: "def", label: displayText(c.definition) },
+    { id: `${c.id}-term`, cardId: c.id, kind: "term", label: c.word },
+    { id: `${c.id}-def`, cardId: c.id, kind: "def", label: c.definition },
   ]);
   const positions = randomPositions(tiles.length, layout.tileW, layout.tileH, layout.containerW, layout.containerH);
   const posMap = {};
@@ -146,16 +164,24 @@ const BIGGER_TEXT = {
   "text-[10px]": "text-xs",
 };
 
-function RotatePrompt() {
+// Shown when a phone auto-rotates into landscape. The board is already turned
+// for a phone held upright, so the better way to play is: turn the phone
+// upright, lock its screen rotation, then turn it sideways.
+function LockPrompt({ onPlayAnyway }) {
   return (
-    <div className="fixed inset-0 z-[700] bg-green-dark flex flex-col items-center justify-center gap-4 px-8 text-center">
-      <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#8AFF87" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <rect x="7" y="3" width="10" height="18" rx="2" />
-        <path d="M2 12a5 5 0 0 1 3-4.5M2 7.5V12h4.5" />
-        <path d="M22 12a5 5 0 0 1-3 4.5M22 16.5V12h-4.5" />
+    <div className="fixed inset-0 z-[700] bg-green-dark flex flex-col items-center justify-center gap-3 px-16 text-center">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#8AFF87" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="5" y="11" width="14" height="10" rx="2" />
+        <path d="M8 11V8a4 4 0 0 1 8 0v3" />
       </svg>
-      <p className="text-xl text-off-white">Rotate your phone to play</p>
-      <p className="text-sm text-off-white/80">Turn it sideways so the cards have room.</p>
+      <p className="text-lg text-off-white">Lock your screen first</p>
+      <p className="text-sm text-off-white/80 max-w-md">
+        Turn your phone upright, lock its screen rotation (Control Center on iPhone, Quick Settings on Android), then
+        turn it sideways. The game is already turned for you.
+      </p>
+      <button onClick={onPlayAnyway} className="mt-1 px-4 py-2 rounded-lg bg-off-white text-blue text-sm">
+        Play anyway
+      </button>
     </div>
   );
 }
@@ -180,6 +206,7 @@ export default function MatchingBoard({
   const [round, setRound] = useState(() => buildRound(cards, computeLayout()));
   const [pairs, setPairs] = useState([]);
   const [wrongFlash, setWrongFlash] = useState(false);
+  const [playAnyway, setPlayAnyway] = useState(false);
   const containerRef = useRef(null);
   const draggingRef = useRef(null);
   const pairsRef = useRef(pairs);
@@ -233,6 +260,16 @@ export default function MatchingBoard({
     );
   }
 
+  // Where a pointer is on the board, in the board's own coordinates. When the
+  // board is turned 90 degrees clockwise, the board's x axis runs down the
+  // screen and its y axis runs toward the left.
+  function localPoint(e) {
+    const rect = containerRef.current.getBoundingClientRect();
+    return layout.rotated
+      ? { x: e.clientY - rect.top, y: rect.right - e.clientX }
+      : { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }
+
   // Pointer Events unify mouse, touch, and pen into one code path -- this is
   // the actual fix for "can't drag on the phone." touch-action: none (set
   // below, on both the container and each tile) stops the browser from
@@ -240,18 +277,18 @@ export default function MatchingBoard({
   function onPointerDown(tileId, e) {
     if (disabled) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    const rect = containerRef.current.getBoundingClientRect();
+    const point = localPoint(e);
     const pos = round.positions[tileId];
-    draggingRef.current = { tileId, offsetX: e.clientX - rect.left - pos.x, offsetY: e.clientY - rect.top - pos.y };
+    draggingRef.current = { tileId, offsetX: point.x - pos.x, offsetY: point.y - pos.y };
   }
 
   useEffect(() => {
     function onMove(e) {
       const drag = draggingRef.current;
       if (!drag || !containerRef.current) return;
-      const rect = containerRef.current.getBoundingClientRect();
-      const x = Math.min(Math.max(0, e.clientX - rect.left - drag.offsetX), layout.containerW - layout.tileW);
-      const y = Math.min(Math.max(0, e.clientY - rect.top - drag.offsetY), layout.containerH - layout.tileH);
+      const point = localPoint(e);
+      const x = Math.min(Math.max(0, point.x - drag.offsetX), layout.containerW - layout.tileW);
+      const y = Math.min(Math.max(0, point.y - drag.offsetY), layout.containerH - layout.tileH);
       round.positions[drag.tileId] = { x, y };
       forceRender((n) => n + 1);
     }
@@ -323,12 +360,12 @@ export default function MatchingBoard({
   const showSubmit = allPaired && !disabled;
   const phone = layout.mode === "phone";
   const textClass = (label) => {
-    const base = fitTextSizeClass(label);
+    const base = fitTextSizeClass(plainText(label));
     return phone ? BIGGER_TEXT[base] || base : base;
   };
 
-  // A phone held upright: no board, just a prompt to turn it sideways.
-  if (phone && layout.portrait) return <RotatePrompt />;
+  // A phone that auto-rotated to landscape: ask them to lock the screen.
+  if (phone && !layout.portrait && !playAnyway) return <LockPrompt onPlayAnyway={() => setPlayAnyway(true)} />;
 
   const submitButton = (
     <button onClick={handleSubmit} className="px-5 py-2 rounded-lg bg-green-light text-green-dark text-sm shadow">
@@ -344,7 +381,7 @@ export default function MatchingBoard({
         width: layout.containerW,
         height: layout.containerH,
         touchAction: "none",
-        ...(phone ? { position: "absolute", left: PHONE_EDGE, top: PHONE_HEADER_SPACE } : {}),
+        ...(phone ? { position: "absolute", left: layout.boardLeft, top: layout.boardTop } : {}),
       }}
       className="relative bg-green-dark/40 rounded-xl border border-green-light/30"
     >
@@ -366,7 +403,7 @@ export default function MatchingBoard({
             }}
           >
             <p className={`${textClass(tile.label)} ${tile.kind === "term" ? "font-medium" : ""}`}>
-              {tile.label}
+              <CardText text={tile.label} />
             </p>
           </FlashCard>
         );
@@ -393,7 +430,7 @@ export default function MatchingBoard({
             ${disabled ? "" : "cursor-pointer"}
             ${pair.correct === true ? "bg-green-light text-green-dark" : pair.correct === false ? "bg-pink text-red" : "bg-off-white text-blue"}`}
         >
-          <p className={`${textClass(pair.label)} font-medium`}>{pair.label}</p>
+          <p className={`${textClass(pair.label)} font-medium`}><CardText text={pair.label} /></p>
         </div>
       ))}
 
@@ -401,18 +438,33 @@ export default function MatchingBoard({
   );
 
   if (phone) {
+    // The frame is drawn like a landscape screen. Held upright, it is turned
+    // 90 degrees clockwise and pushed back onto the screen.
     return (
-      <div className="fixed inset-0 z-[700] bg-green-dark">
-        <div className="absolute top-3 right-3 flex items-center gap-3">
-          {showSubmit ? submitButton : statusPanel}
-        </div>
-        {board}
+      <div className="fixed inset-0 z-[700] bg-green-dark overflow-hidden">
         <div
-          style={{ left: PHONE_EDGE, right: PHONE_EDGE, height: PHONE_BOTTOM_STRIP }}
-          className="absolute bottom-0 flex items-center justify-between gap-3"
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            width: layout.frameW,
+            height: layout.frameH,
+            ...(layout.rotated
+              ? { transformOrigin: "top left", transform: `translateX(${layout.frameH}px) rotate(90deg)` }
+              : {}),
+          }}
         >
-          <div className="flex gap-2">{controls}</div>
-          {wrongFlash && <p className="text-sm text-pink">Not all correct yet -- fix and resubmit</p>}
+          <div style={{ top: layout.submitTop }} className="absolute right-3 flex items-center gap-3">
+            {showSubmit ? submitButton : statusPanel}
+          </div>
+          {board}
+          <div
+            style={{ left: layout.boardLeft, right: PHONE_EDGE, height: PHONE_BOTTOM_STRIP }}
+            className="absolute bottom-0 flex items-center justify-between gap-3"
+          >
+            <div className="flex gap-2">{controls}</div>
+            {wrongFlash && <p className="text-sm text-pink">Not all correct yet -- fix and resubmit</p>}
+          </div>
         </div>
       </div>
     );
