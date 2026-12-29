@@ -5,8 +5,8 @@ import { LINK_BUTTON } from "@/lib/styles";
 // Public page: no sign-in required, so parents and district reviewers can
 // read it. Edit the values below, then redeploy.
 const TEACHER_NAME = "Shae Fox";
-const SCHOOL_NAME = ""; // e.g. "Example ISD". Leave "" to leave the school out.
-const CONTACT_EMAIL = ""; // e.g. "name@yourdistrict.org". Leave "" to say "ask your teacher".
+const SCHOOL_NAME = "Corpus Christi ISD"; // e.g. "Example ISD". Leave "" to leave the school out.
+const CONTACT_EMAIL = "shfox2@ccisd.us"; // e.g. "name@yourdistrict.org". Leave "" to say "ask your teacher".
 const LAST_UPDATED = "December 22, 2026";
 
 export const metadata = {
