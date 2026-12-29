@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { getDeck, pickRoundCardIds } from "@/lib/decks";
+import { getDeck, pickRoundCardIds, playableKinds } from "@/lib/decks";
 import { LINK_BUTTON } from "@/lib/styles";
 import { getDuelLadder } from "@/lib/duelLadder";
 import { effectiveDeckId } from "@/lib/activeDeck";
@@ -31,7 +31,7 @@ function DuelContent() {
   // The person whose card was clicked (an email), and the category picked for
   // that challenge. Both reset whenever the pop-up closes.
   const [selectedEmail, setSelectedEmail] = useState(null);
-  const [groupId, setGroupId] = useState(null);
+  const [kindId, setKindId] = useState(null);
 
   useEffect(() => {
     if (!deckId) {
@@ -87,25 +87,23 @@ function DuelContent() {
   const others = users.filter((u) => u.email !== roster.email);
   const selectedUser = others.find((u) => u.email === selectedEmail) || null;
 
-  const eligibleGroups = (deck.groups || []).filter(
-    (g) => deck.cards.filter((c) => c.groupId === g.id).length >= 2
-  );
-  const chosenGroup = eligibleGroups.find((g) => g.id === groupId);
-  const canChallenge = !!selectedUser && !!chosenGroup && !outgoing;
+  const kinds = playableKinds(deck);
+  const chosenKind = kinds.find((k) => k.id === kindId);
+  const canChallenge = !!selectedUser && !!chosenKind && !outgoing;
 
   function openChallenge(user) {
-    setGroupId(null);
+    setKindId(null);
     setSelectedEmail(user.email);
   }
 
   function closeChallenge() {
     setSelectedEmail(null);
-    setGroupId(null);
+    setKindId(null);
   }
 
   function sendIt() {
     if (!canChallenge) return;
-    sendChallenge(selectedUser, deckId, pickRoundCardIds(deck, groupId), chosenGroup.name);
+    sendChallenge(selectedUser, deckId, pickRoundCardIds(deck, kindId), chosenKind.label);
     closeChallenge();
   }
 
@@ -170,21 +168,21 @@ function DuelContent() {
             )}
             <p className="text-blue text-sm mb-3">Choose a category:</p>
 
-            {eligibleGroups.length === 0 ? (
+            {kinds.length === 0 ? (
               <p className="text-blue text-sm mb-4">
-                No category has enough cards yet. Add a few more cards to a group in Manage decks.
+                Not enough cards yet. Add a few more cards in Manage decks.
               </p>
             ) : (
               <div className="flex gap-2 flex-wrap justify-center mb-4">
-                {eligibleGroups.map((g) => (
+                {kinds.map((k) => (
                   <button
-                    key={g.id}
-                    onClick={() => setGroupId(g.id)}
+                    key={k.id}
+                    onClick={() => setKindId(k.id)}
                     className={`px-3 py-2 rounded-lg text-sm border border-blue ${
-                      g.id === groupId ? "bg-blue text-off-white" : "bg-white text-blue"
+                      k.id === kindId ? "bg-blue text-off-white" : "bg-white text-blue"
                     }`}
                   >
-                    {g.name}
+                    {k.label}
                   </button>
                 ))}
               </div>
