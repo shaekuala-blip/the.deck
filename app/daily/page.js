@@ -6,11 +6,13 @@ import { getDeck, isDebutToday } from "@/lib/decks";
 import { getTodayResult, recordTodayResult, getDailyLeaderboard } from "@/lib/dailyPuzzle";
 import { effectiveDeckId } from "@/lib/activeDeck";
 import { centralDayNumber } from "@/lib/centralTime";
-import { displayText } from "@/lib/displayText";
+import { answerKey, plainText } from "@/lib/displayText";
+import { displayName } from "@/lib/displayName";
 import { LINK_BUTTON } from "@/lib/styles";
 import { BIG_CARD_STYLE, bigTextClass } from "@/lib/bigCard";
 import Header from "@/components/Header";
 import FlashCard from "@/components/FlashCard";
+import CardText from "@/components/CardText";
 import Leaderboard from "@/components/Leaderboard";
 import InstructionsModal, { instructionsKey, instructionsSuppressed } from "@/components/InstructionsModal";
 import AuthGate from "@/components/AuthGate";
@@ -75,6 +77,16 @@ function DailyContent() {
     );
   }
 
+  if (deck.cards.length === 0) {
+    return (
+      <main className="min-h-dvh bg-green-dark flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <Header />
+        <p className="text-off-white text-sm max-w-xs">This deck doesn&apos;t have any cards yet.</p>
+        <Link href="/" className={LINK_BUTTON}>Back to the deck</Link>
+      </main>
+    );
+  }
+
   return <DailyGame deckId={deckId} cards={deck.cards} roster={roster} />;
 }
 
@@ -106,12 +118,12 @@ function DailyGame({ deckId, cards, roster }) {
   async function submit(e) {
     e.preventDefault();
     if (result === "correct") return;
-    const correct = guess.trim().toLowerCase() === card.word.toLowerCase();
+    const correct = answerKey(guess) === answerKey(card.word);
     if (correct) {
       const secs = Number(((Date.now() - (startedAt ?? Date.now())) / 1000).toFixed(1));
       setElapsed(secs);
       setResult("correct");
-      await recordTodayResult(deckId, roster.email, roster.name, secs);
+      await recordTodayResult(deckId, roster.email, displayName(roster), secs);
     } else {
       setResult("wrong");
     }
@@ -169,9 +181,11 @@ function DailyGame({ deckId, cards, roster }) {
           title="The Daily Card"
           onOkay={() => setStartedAt(Date.now())}
         >
-          <p>You will see a definition on a card. Type the word it describes, then press Submit.</p>
-          <p>Your clock starts when you press Okay and stops when you get it right. Wrong answers do not end the game, but the clock keeps running.</p>
-          <p>You get one game per day. The fastest times go to the top of today&apos;s speed board.</p>
+          <p>
+            {card.kind === "multiplication"
+              ? "Type the product."
+              : "Type in the term which is defined on the card as quickly as possible."}
+          </p>
         </InstructionsModal>
       </main>
     );
@@ -188,7 +202,7 @@ function DailyGame({ deckId, cards, roster }) {
       )}
 
       <FlashCard gold={isDebut} style={BIG_CARD_STYLE} className="px-6">
-        <p className={bigTextClass(displayText(card.definition))}>{displayText(card.definition)}</p>
+        <p className={bigTextClass(plainText(card.definition))}><CardText text={card.definition} /></p>
       </FlashCard>
 
       <form onSubmit={submit} className="flex flex-col items-center gap-3 w-72">
