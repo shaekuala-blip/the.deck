@@ -2,14 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { getDeck } from "@/lib/decks";
+import { getDeck, pickRoundCards, playableKinds } from "@/lib/decks";
 import { logPractice } from "@/lib/streak";
 import { effectiveDeckId } from "@/lib/activeDeck";
-import { displayText } from "@/lib/displayText";
+import { answerKey, plainText } from "@/lib/displayText";
 import { LINK_BUTTON } from "@/lib/styles";
 import { bigCardSizes, bigTextClass } from "@/lib/bigCard";
 import Header from "@/components/Header";
 import FlashCard from "@/components/FlashCard";
+import CardText from "@/components/CardText";
 import MatchingBoard from "@/components/MatchingBoard";
 import InstructionsModal, { instructionsKey, instructionsSuppressed } from "@/components/InstructionsModal";
 import AuthGate from "@/components/AuthGate";
@@ -99,14 +100,15 @@ function PracticeContent() {
         </>
       )}
 
-      {mode === "matching" && <MatchingMode deck={deck} deckId={deckId} onExit={() => setMode(null)} />}
+      {mode === "matching" && <MatchingMode deck={deck} deckId={deckId} roster={roster} onExit={() => setMode(null)} />}
       {mode === "expert" && <ExpertMode deck={deck} deckId={deckId} roster={roster} onExit={() => setMode(null)} />}
     </main>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Matching mode ("Mastery"): 4 cards at a time from the same group, scattered
+// Matching mode ("Mastery"): 4 cards at a time of the same type (vocabulary or
+// multiplication facts, and the same color if the teacher color-coded the deck), scattered
 // randomly (no overlap) as term tiles and definition tiles. The actual
 // drag/pair/grade mechanic now lives in the shared <MatchingBoard>, used by
 // both this and the live duel match -- see components/MatchingBoard.js.
@@ -115,27 +117,23 @@ function shuffle(arr) {
   return [...arr].sort(() => Math.random() - 0.5);
 }
 
-function pickRoundCards(deck, groupId) {
-  const pool = deck.cards.filter((c) => c.groupId === groupId);
-  return shuffle(pool).slice(0, Math.min(4, pool.length));
-}
-
-function MatchingMode({ deck, deckId, onExit }) {
-  const eligibleGroups = (deck.groups || []).filter(
-    (g) => deck.cards.filter((c) => c.groupId === g.id).length >= 2
-  );
-  const [groupId, setGroupId] = useState(null);
+function MatchingMode({ deck, deckId, roster, onExit }) {
+  const kinds = playableKinds(deck);
+  const [kindId, setKindId] = useState(null);
   const [round, setRound] = useState([]);
   const [won, setWon] = useState(false);
+  // Directions are shown first, unless the student chose "Don't show me again".
+  const storageKey = instructionsKey(roster.email, "matching");
+  const [seenInstructions, setSeenInstructions] = useState(() => instructionsSuppressed(storageKey));
 
-  function startCategory(gid) {
-    setGroupId(gid);
-    setRound(pickRoundCards(deck, gid));
+  function startCategory(kind) {
+    setKindId(kind);
+    setRound(pickRoundCards(deck, kind));
     setWon(false);
   }
 
   function newRound() {
-    setRound(pickRoundCards(deck, groupId));
+    setRound(pickRoundCards(deck, kindId));
     setWon(false);
   }
 
@@ -146,23 +144,37 @@ function MatchingMode({ deck, deckId, onExit }) {
     }
   }
 
-  if (!groupId) {
+  if (!seenInstructions) {
+    return (
+      <InstructionsModal
+        storageKey={storageKey}
+        title="Matching mode"
+        onOkay={() => setSeenInstructions(true)}
+      >
+        <p>Drag two tiles together to make a pair: each term with its definition.</p>
+        <p>When every tile is paired, press Submit to check your answers. Tap a pair to pull it apart.</p>
+        <p>On a phone, the board is turned sideways. Lock your screen&apos;s rotation, then turn your phone to play.</p>
+      </InstructionsModal>
+    );
+  }
+
+  if (!kindId) {
     return (
       <div className="flex flex-col items-center gap-4 text-center">
         <p className="text-off-white text-sm">Choose a category</p>
-        {eligibleGroups.length === 0 ? (
+        {kinds.length === 0 ? (
           <p className="text-off-white text-sm max-w-xs">
-            No category has enough cards yet. Add a few more cards to a group in Manage decks.
+            There aren&apos;t enough cards yet. Ask your teacher to add a few more.
           </p>
         ) : (
           <div className="flex gap-3 flex-wrap justify-center">
-            {eligibleGroups.map((g) => (
+            {kinds.map((k) => (
               <button
-                key={g.id}
-                onClick={() => startCategory(g.id)}
+                key={k.id}
+                onClick={() => startCategory(k.id)}
                 className="px-4 py-2 rounded-lg bg-off-white text-blue text-sm"
               >
-                {g.name}
+                {k.label}
               </button>
             ))}
           </div>
@@ -180,7 +192,7 @@ function MatchingMode({ deck, deckId, onExit }) {
       instruction="Drag any two tiles together to pair them"
       controls={
         <>
-          <button onClick={() => setGroupId(null)} className={`${LINK_BUTTON} text-center`}>
+          <button onClick={() => setKindId(null)} className={`${LINK_BUTTON} text-center`}>
             Change category
           </button>
           <button onClick={onExit} className={`${LINK_BUTTON} text-center`}>Change mode</button>
@@ -226,7 +238,7 @@ function ExpertMode({ deck, deckId, roster, onExit }) {
 
   function submit(e) {
     e.preventDefault();
-    const correct = guess.trim().toLowerCase() === card.word.toLowerCase();
+    const correct = answerKey(guess) === answerKey(card.word);
     if (!correct) {
       setWrong(true);
       return;
@@ -266,14 +278,14 @@ function ExpertMode({ deck, deckId, roster, onExit }) {
     );
   }
 
-  const shown = displayText(card.definition);
+  const shown = plainText(card.definition);
 
   return (
     <div className="flex flex-col items-center gap-6">
       <p className="text-sm text-off-white">Card {index + 1} of {order.length}</p>
 
       <FlashCard style={EXPERT_SIZES.card} className="px-6">
-        <p className={bigTextClass(shown)}>{shown}</p>
+        <p className={bigTextClass(shown)}><CardText text={card.definition} /></p>
       </FlashCard>
 
       <form onSubmit={submit} style={EXPERT_SIZES.input} className="flex flex-col items-center gap-3 max-w-full">
