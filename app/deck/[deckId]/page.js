@@ -8,7 +8,7 @@ import Header from "@/components/Header";
 import AuthGate from "@/components/AuthGate";
 import { useAuth } from "@/components/AuthProvider";
 import ActiveUsersList from "@/components/ActiveUsersList";
-import { displayText } from "@/lib/displayText";
+import CardText from "@/components/CardText";
 import { LINK_BUTTON } from "@/lib/styles";
 import { bigCardSizes } from "@/lib/bigCard";
 
@@ -220,13 +220,13 @@ function DeckPageContent() {
                     style={{ backfaceVisibility: "hidden" }}
                     className="absolute inset-0 rounded-xl bg-off-white flex items-center justify-center text-center px-3"
                   >
-                    <span className="text-4xl font-medium text-blue">{displayText(card.word)}</span>
+                    <span className="text-4xl font-medium text-blue"><CardText text={card.word} /></span>
                   </div>
                   <div
                     style={{ backfaceVisibility: "hidden", transform: "rotateY(180deg)" }}
                     className="absolute inset-0 rounded-xl bg-off-white flex items-center justify-center text-center px-3"
                   >
-                    <span className="text-xl text-blue">{displayText(card.definition)}</span>
+                    <span className="text-xl text-blue"><CardText text={card.definition} /></span>
                   </div>
                 </div>
               </div>
@@ -258,7 +258,7 @@ function MobileDeck({ sequence, flipped, onToggleFlip }) {
 
   return (
     <div
-      className="flex sm:hidden flex-col items-center gap-4 w-full"
+      className="flex sm:hidden flex-col items-center gap-4 w-full mt-28"
       style={{ perspective: 1200 }}
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
@@ -289,13 +289,13 @@ function MobileDeck({ sequence, flipped, onToggleFlip }) {
               style={{ backfaceVisibility: "hidden" }}
               className="absolute inset-0 rounded-xl bg-off-white flex items-center justify-center text-center px-3"
             >
-              <span className="text-4xl font-medium text-blue">{displayText(item.card.word)}</span>
+              <span className="text-4xl font-medium text-blue"><CardText text={item.card.word} /></span>
             </div>
             <div
               style={{ backfaceVisibility: "hidden", transform: "rotateY(180deg)" }}
               className="absolute inset-0 rounded-xl bg-off-white flex items-center justify-center text-center px-3"
             >
-              <span className="text-2xl text-blue">{displayText(item.card.definition)}</span>
+              <span className="text-2xl text-blue"><CardText text={item.card.definition} /></span>
             </div>
           </div>
         </div>
