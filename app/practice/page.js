@@ -7,7 +7,7 @@ import { logPractice } from "@/lib/streak";
 import { effectiveDeckId } from "@/lib/activeDeck";
 import { answerKey, plainText } from "@/lib/displayText";
 import { LINK_BUTTON } from "@/lib/styles";
-import { bigCardSizes, bigTextClass } from "@/lib/bigCard";
+import { BIG_CARD_STYLE, bigTextClass } from "@/lib/bigCard";
 import Header from "@/components/Header";
 import FlashCard from "@/components/FlashCard";
 import CardText from "@/components/CardText";
@@ -15,10 +15,6 @@ import MatchingBoard from "@/components/MatchingBoard";
 import InstructionsModal, { instructionsKey, instructionsSuppressed } from "@/components/InstructionsModal";
 import AuthGate from "@/components/AuthGate";
 import { useAuth } from "@/components/AuthProvider";
-
-// Expert mode has more under the card than the Daily does, so the card is a
-// little smaller than the Daily Card on short screens.
-const EXPERT_SIZES = bigCardSizes(46);
 
 export default function Practice() {
   return (
@@ -79,10 +75,7 @@ function PracticeContent() {
 
       {mode === null && (
         <>
-          <div className="text-center">
-            <p className="text-sm text-off-white">{deck.name}</p>
-            <h1 className="text-2xl font-medium mt-1 text-off-white">Choose a mode</h1>
-          </div>
+          <h1 className="text-2xl font-medium text-off-white">Choose a mode</h1>
           <div className="flex gap-4">
             <button
               onClick={() => setMode("matching")}
@@ -158,28 +151,33 @@ function MatchingMode({ deck, deckId, roster, onExit }) {
     );
   }
 
+  // The category is chosen in a pop-up, like choosing a category for a duel.
   if (!kindId) {
     return (
-      <div className="flex flex-col items-center gap-4 text-center">
-        <p className="text-off-white text-sm">Choose a category</p>
-        {kinds.length === 0 ? (
-          <p className="text-off-white text-sm max-w-xs">
-            There aren&apos;t enough cards yet. Ask your teacher to add a few more.
-          </p>
-        ) : (
-          <div className="flex gap-3 flex-wrap justify-center">
-            {kinds.map((k) => (
-              <button
-                key={k.id}
-                onClick={() => startCategory(k.id)}
-                className="px-4 py-2 rounded-lg bg-off-white text-blue text-sm"
-              >
-                {k.label}
-              </button>
-            ))}
-          </div>
-        )}
-        <button onClick={onExit} className={LINK_BUTTON}>Change mode</button>
+      <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/50 px-6">
+        <div role="dialog" aria-modal="true" className="bg-off-white rounded-xl p-6 max-w-xs w-full text-center">
+          <p className="text-blue font-medium mb-3">Choose a category:</p>
+          {kinds.length === 0 ? (
+            <p className="text-blue text-sm mb-4">
+              There aren&apos;t enough cards yet. Ask your teacher to add a few more.
+            </p>
+          ) : (
+            <div className="flex gap-2 flex-wrap justify-center mb-4">
+              {kinds.map((k) => (
+                <button
+                  key={k.id}
+                  onClick={() => startCategory(k.id)}
+                  className="px-3 py-2 rounded-lg text-sm border border-blue bg-white text-blue"
+                >
+                  {k.label}
+                </button>
+              ))}
+            </div>
+          )}
+          <button onClick={onExit} className="w-full px-4 py-2 rounded-lg text-sm border border-blue text-blue">
+            Change mode
+          </button>
+        </div>
       </div>
     );
   }
@@ -190,14 +188,10 @@ function MatchingMode({ deck, deckId, roster, onExit }) {
       onResult={handleResult}
       disabled={won}
       instruction="Drag any two tiles together to pair them"
-      controls={
-        <>
-          <button onClick={() => setKindId(null)} className={`${LINK_BUTTON} text-center`}>
-            Change category
-          </button>
-          <button onClick={onExit} className={`${LINK_BUTTON} text-center`}>Change mode</button>
-        </>
-      }
+      controls={[
+        { label: "Change category", onClick: () => setKindId(null) },
+        { label: "Change mode", onClick: onExit },
+      ]}
       statusPanel={
         won && (
           <>
@@ -261,9 +255,8 @@ function ExpertMode({ deck, deckId, roster, onExit }) {
         title="Expert mode"
         onOkay={() => setStartedAt(Date.now())}
       >
-        <p>You will see a definition on a card. Type the word it describes, then press Submit.</p>
-        <p>A wrong answer lets you try again. You work through every card in the deck once, in a random order.</p>
-        <p>Your clock starts when you press Okay. Your total time is shown at the end, and finishing the deck counts toward your streak.</p>
+        <p>Type in the term which is defined on the card.</p>
+        <p>For a multiplication fact, type the product.</p>
       </InstructionsModal>
     );
   }
@@ -280,29 +273,34 @@ function ExpertMode({ deck, deckId, roster, onExit }) {
 
   const shown = plainText(card.definition);
 
+  // The card and the answer box are exactly the Daily Card's. "Change mode"
+  // and the card count sit off to the right, out of the way.
   return (
-    <div className="flex flex-col items-center gap-6">
-      <p className="text-sm text-off-white">Card {index + 1} of {order.length}</p>
+    <>
+      <div className="fixed top-6 right-6 z-[850] flex flex-col items-end gap-2">
+        <button onClick={onExit} className={LINK_BUTTON}>Change mode</button>
+        <p className="text-sm text-off-white">Card {index + 1} of {order.length}</p>
+      </div>
 
-      <FlashCard style={EXPERT_SIZES.card} className="px-6">
-        <p className={bigTextClass(shown)}><CardText text={card.definition} /></p>
-      </FlashCard>
+      <div className="flex flex-col items-center gap-6 text-center">
+        <FlashCard style={BIG_CARD_STYLE} className="px-6">
+          <p className={bigTextClass(shown)}><CardText text={card.definition} /></p>
+        </FlashCard>
 
-      <form onSubmit={submit} style={EXPERT_SIZES.input} className="flex flex-col items-center gap-3 max-w-full">
-        <input
-          ref={inputRef}
-          value={guess}
-          onChange={(e) => setGuess(e.target.value)}
-          placeholder="Your answer"
-          className="w-full border border-blue bg-off-white rounded-lg px-3 py-3 text-lg text-center text-blue"
-        />
-        <button type="submit" className="px-5 py-2 rounded-lg bg-green-light text-green-dark text-sm">
-          Submit
-        </button>
-        {wrong && <p className="text-sm text-red">Not quite — try again</p>}
-      </form>
-
-      <button onClick={onExit} className={LINK_BUTTON}>Change mode</button>
-    </div>
+        <form onSubmit={submit} className="flex flex-col items-center gap-3 w-72">
+          <input
+            ref={inputRef}
+            value={guess}
+            onChange={(e) => setGuess(e.target.value)}
+            placeholder="Your answer"
+            className="w-full border border-blue bg-off-white rounded-lg px-3 py-2 text-center text-blue"
+          />
+          <button type="submit" className="px-5 py-2 rounded-lg bg-green-light text-green-dark text-sm">
+            Submit
+          </button>
+          {wrong && <p className="text-sm text-red">Not quite — try again</p>}
+        </form>
+      </div>
+    </>
   );
 }
