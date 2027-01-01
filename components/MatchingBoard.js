@@ -5,14 +5,17 @@ import FlashCard from "@/components/FlashCard";
 import { fitTextSizeClass } from "@/lib/textFit";
 import CardText from "@/components/CardText";
 import { plainText } from "@/lib/displayText";
+import { LINK_BUTTON, SIDE_COLUMN } from "@/lib/styles";
 
 // ---------------------------------------------------------------------------
 // Layouts. The board looks different depending on the device:
 //
-//   "wide"   Laptop/desktop. Controls in a column on the left, the board in
-//            the middle, instructions and Submit in a column on the right.
-//            The side columns have fixed slots, so nothing jumps when the
-//            Submit button or the "all matched" message appears.
+//   "wide"   Laptop/desktop. The board in the middle and one column down the
+//            right side: the duel ladder (duels only), the directions, Submit,
+//            and the mode buttons under Submit. Every item has its own fixed
+//            slot, so nothing jumps when Submit or the "all matched" message
+//            appears. The Duel and Matching games look identical, except that
+//            Matching has no ladder.
 //   "stack"  A smaller window or a tablet. Same board, with everything
 //            stacked above and below it.
 //   "narrow" A very narrow browser window. Everything shrinks to fit.
@@ -21,20 +24,23 @@ import { plainText } from "@/lib/displayText";
 //            bar doesn't eat into the playing space. Players who lock their
 //            screen's rotation can then turn the phone and play with the board
 //            upright. The logo and burger menu stay where they are. Cards are
-//            drawn sideways (7:5) too. If the phone auto-rotates into landscape
+//            drawn sideways (7:5) too. The buttons sit INSIDE the board's box,
+//            one in each corner. If the phone auto-rotates into landscape
 //            instead, a prompt asks them to lock the screen first (or "Play
 //            anyway", which uses a normal landscape layout).
 // ---------------------------------------------------------------------------
 
-const SIDE_COLUMNS_MIN_WIDTH = 1120; // 720 board + two side columns + gaps
-const PHONE_BOTTOM_STRIP = 40; // room for the buttons along the bottom edge
+const SIDE_COLUMN_MIN_WIDTH = 1024; // 720 board + the right-hand column
+const SIDE_COLUMN_SPACE = 272; // the column is 240 wide, plus its margin
+const PHONE_STRIP = 40; // the rows of corner buttons, at the top and bottom inside the box
 const PHONE_EDGE = 8;
+const PHONE_PAD = 4; // gap between the box's side and the tiles
 // Phone held upright (board turned sideways): the burger menu and logo sit in
 // a band along the phone's top edge, which is the left edge of the turned board.
 const PHONE_SIDE_BAND = 68;
-const PHONE_TOP_STRIP = 44; // room for Submit
 // Phone auto-rotated to real landscape ("Play anyway"): header band on top.
 const PHONE_LANDSCAPE_HEADER = 68;
+const PHONE_PORTRAIT_TOP = 4;
 const PHONE_GAP = 8;
 
 function readEnvironment() {
@@ -55,10 +61,13 @@ function computeLayout() {
     // screen is tall, then turned 90 degrees to fit.
     const frameW = portrait ? h : w;
     const frameH = portrait ? w : h;
-    const boardLeft = portrait ? PHONE_SIDE_BAND : PHONE_EDGE;
-    const boardTop = portrait ? PHONE_TOP_STRIP : PHONE_LANDSCAPE_HEADER;
-    const containerW = frameW - boardLeft - PHONE_EDGE;
-    const containerH = frameH - boardTop - PHONE_BOTTOM_STRIP;
+    // The box holds the tiles AND the buttons, one button per corner.
+    const boxLeft = portrait ? PHONE_SIDE_BAND : PHONE_EDGE;
+    const boxTop = portrait ? PHONE_PORTRAIT_TOP : PHONE_LANDSCAPE_HEADER;
+    const boxW = frameW - boxLeft - PHONE_EDGE;
+    const boxH = frameH - boxTop - (portrait ? PHONE_PORTRAIT_TOP : PHONE_EDGE);
+    const containerW = boxW - PHONE_PAD * 2;
+    const containerH = boxH - PHONE_STRIP * 2;
     let tileW = Math.floor((containerW - PHONE_GAP * 5) / 4);
     let tileH = Math.round((tileW * 5) / 7); // sideways card: 7 wide, 5 tall
     const maxTileH = Math.floor((containerH - PHONE_GAP * 3) / 2);
@@ -72,9 +81,10 @@ function computeLayout() {
       rotated: portrait,
       frameW,
       frameH,
-      boardLeft,
-      boardTop,
-      submitTop: portrait ? 4 : 12,
+      boxLeft,
+      boxTop,
+      boxW,
+      boxH,
       containerW,
       containerH,
       tileW,
@@ -83,7 +93,7 @@ function computeLayout() {
     };
   }
 
-  if (w >= SIDE_COLUMNS_MIN_WIDTH) {
+  if (w >= SIDE_COLUMN_MIN_WIDTH) {
     return { mode: "wide", portrait: false, containerW: 720, containerH: 560, tileW: 128, tileH: 179, pairSize: 96 };
   }
 
@@ -192,15 +202,18 @@ function LockPrompt({ onPlayAnyway }) {
 //
 // Optional extras, placed differently on each device:
 //   instruction  a line of directions (hidden on phones)
-//   controls     buttons like "Change category" (left column / bottom-left corner)
-//   statusPanel  what to show once the round is won (left column / top-right corner)
+//   controls     buttons like [{ label: "Change category", onClick }, { label: "Change mode", onClick }]
+//   statusPanel  what to show once the round is won (takes Submit's place)
+//   sidePanel    something for the top of the right-hand column (the duel
+//                ladder). Only shown on big screens.
 export default function MatchingBoard({
   cards,
   onResult,
   disabled = false,
   instruction = null,
-  controls = null,
+  controls = [],
   statusPanel = null,
+  sidePanel = null,
 }) {
   const [layout, setLayout] = useState(computeLayout);
   const [round, setRound] = useState(() => buildRound(cards, computeLayout()));
@@ -381,9 +394,9 @@ export default function MatchingBoard({
         width: layout.containerW,
         height: layout.containerH,
         touchAction: "none",
-        ...(phone ? { position: "absolute", left: layout.boardLeft, top: layout.boardTop } : {}),
+        ...(phone ? { position: "absolute", left: PHONE_PAD, top: PHONE_STRIP } : {}),
       }}
-      className="relative bg-green-dark/40 rounded-xl border border-green-light/30"
+      className={phone ? "relative" : "relative bg-green-dark/40 rounded-xl border border-green-light/30"}
     >
       {round.tiles.map((tile) => {
         const pos = round.positions[tile.id];
@@ -437,9 +450,20 @@ export default function MatchingBoard({
     </div>
   );
 
+  const controlButtons = controls.map((c) => (
+    <button key={c.label} onClick={c.onClick} className={`${LINK_BUTTON} text-center`}>
+      {c.label}
+    </button>
+  ));
+
   if (phone) {
     // The frame is drawn like a landscape screen. Held upright, it is turned
-    // 90 degrees clockwise and pushed back onto the screen.
+    // 90 degrees clockwise and pushed back onto the screen. Inside the box:
+    // Submit (top right), and -- in Matching mode -- "Change mode" (top left)
+    // and "Change category" (bottom left). The bottom right shows the "not
+    // all correct" message.
+    const [changeCategory, changeMode] = controls;
+    const corner = "absolute flex items-center gap-2";
     return (
       <div className="fixed inset-0 z-[700] bg-green-dark overflow-hidden">
         <div
@@ -454,16 +478,30 @@ export default function MatchingBoard({
               : {}),
           }}
         >
-          <div style={{ top: layout.submitTop }} className="absolute right-3 flex items-center gap-3">
-            {showSubmit ? submitButton : statusPanel}
-          </div>
-          {board}
           <div
-            style={{ left: layout.boardLeft, right: PHONE_EDGE, height: PHONE_BOTTOM_STRIP }}
-            className="absolute bottom-0 flex items-center justify-between gap-3"
+            style={{ left: layout.boxLeft, top: layout.boxTop, width: layout.boxW, height: layout.boxH }}
+            className="absolute rounded-xl border border-green-light/30 bg-green-dark/40"
           >
-            <div className="flex gap-2">{controls}</div>
-            {wrongFlash && <p className="text-sm text-pink">Not all correct yet -- fix and resubmit</p>}
+            {board}
+            {/* The buttons are layered above the tiles. */}
+            <div style={{ top: 3, left: 8, height: PHONE_STRIP - 6 }} className={`${corner} z-10`}>
+              {changeMode && (
+                <button onClick={changeMode.onClick} className={`${LINK_BUTTON} text-center`}>{changeMode.label}</button>
+              )}
+            </div>
+            <div style={{ top: 3, right: 8, height: PHONE_STRIP - 6 }} className={`${corner} z-10`}>
+              {showSubmit ? submitButton : statusPanel}
+            </div>
+            <div style={{ bottom: 3, left: 8, height: PHONE_STRIP - 6 }} className={`${corner} z-10`}>
+              {changeCategory && (
+                <button onClick={changeCategory.onClick} className={`${LINK_BUTTON} text-center`}>
+                  {changeCategory.label}
+                </button>
+              )}
+            </div>
+            <div style={{ bottom: 3, right: 8, height: PHONE_STRIP - 6 }} className={`${corner} z-10`}>
+              {wrongFlash && <p className="text-sm text-pink">Not all correct yet -- fix and resubmit</p>}
+            </div>
           </div>
         </div>
       </div>
@@ -471,21 +509,20 @@ export default function MatchingBoard({
   }
 
   if (layout.mode === "wide") {
+    // The board is nudged left by the width of the right-hand column so it
+    // sits in the middle of the space that is left over.
     return (
-      <div className="flex items-start gap-6">
-        {(controls || statusPanel) && (
-          <div className="w-40 flex flex-col gap-3">
-            <div className="flex flex-col gap-3">{controls}</div>
-            <div className="min-h-[7rem] flex flex-col gap-3 pt-3">{statusPanel}</div>
-          </div>
-        )}
-        {board}
-        <div className="w-44 flex flex-col gap-4">
+      <>
+        <div style={{ marginRight: SIDE_COLUMN_SPACE }}>{board}</div>
+        <aside className={`${SIDE_COLUMN} flex flex-col gap-4`}>
+          {sidePanel}
           {instruction && <p className="text-sm text-off-white">{instruction}</p>}
-          <div className="min-h-10">{showSubmit && submitButton}</div>
           <div className="min-h-5">{wrongFlash && wrongMessage}</div>
-        </div>
-      </div>
+          {/* Submit (or the "all matched" message) has its own slot, so the mode buttons under it never move. */}
+          <div className="min-h-[5.5rem] flex flex-col items-start gap-3">{showSubmit ? submitButton : statusPanel}</div>
+          <div className="flex flex-col items-start gap-3">{controlButtons}</div>
+        </aside>
+      </>
     );
   }
 
@@ -502,7 +539,7 @@ export default function MatchingBoard({
         style={{ width: layout.containerW }}
         className="min-h-10 flex flex-wrap items-center justify-between gap-3"
       >
-        <div className="flex gap-3 flex-wrap">{controls}</div>
+        <div className="flex gap-3 flex-wrap">{controlButtons}</div>
         <div className="flex items-center gap-3">{showSubmit ? submitButton : statusPanel}</div>
       </div>
     </div>
