@@ -3,12 +3,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { getDeck, pickRoundCardIds, playableKinds } from "@/lib/decks";
-import { LINK_BUTTON } from "@/lib/styles";
+import { LINK_BUTTON, SIDE_COLUMN } from "@/lib/styles";
 import { getDuelLadder } from "@/lib/duelLadder";
 import { effectiveDeckId } from "@/lib/activeDeck";
 import { useActiveUsers, presenceLabel } from "@/lib/presence";
 import Header from "@/components/Header";
-import Leaderboard from "@/components/Leaderboard";
+import DuelLadderPanel from "@/components/DuelLadderPanel";
 import AuthGate from "@/components/AuthGate";
 import { useAuth } from "@/components/AuthProvider";
 import { useDuel } from "@/components/DuelProvider";
@@ -115,21 +115,13 @@ function DuelContent() {
   }));
 
   return (
-    <main className="min-h-dvh bg-green-dark flex flex-col items-center gap-8 px-6 py-20">
+    <main className="min-h-dvh bg-green-dark flex flex-col items-center gap-8 px-6 pt-28 pb-20">
       <Header />
-      <div className="text-center">
-        <p className="text-sm text-off-white">{deck.name}</p>
-        <h1 className="text-2xl font-medium mt-1 text-off-white">Duel</h1>
-      </div>
 
-      <div className="flex flex-col items-center gap-2 w-full">
-        <p className="text-xs text-off-white/80">Beat someone above you to take their spot</p>
-        <Leaderboard
-          title="Duel ladder"
-          rows={ladderRows}
-          emptyMessage="No duels yet -- be the first"
-        />
-      </div>
+      {/* The ladder stays on the right side. Phones and small windows have no room for it. */}
+      <aside className={`hidden lg:block ${SIDE_COLUMN}`}>
+        <DuelLadderPanel rows={ladderRows} emptyMessage="No duels yet -- be the first" />
+      </aside>
 
       <div className="flex flex-col items-center gap-4">
         <h2 className="text-lg font-medium text-off-white">Who's active</h2>
@@ -145,7 +137,7 @@ function DuelContent() {
                 onClick={() => openChallenge(u)}
                 className="rounded-lg bg-off-white text-blue text-sm px-3 py-4 text-center"
               >
-                {presenceLabel(u)} is active
+                Duel {presenceLabel(u)}!
               </button>
             ))}
           </div>
