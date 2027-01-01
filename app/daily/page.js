@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { getDeck, isDebutToday } from "@/lib/decks";
 import { getTodayResult, recordTodayResult, getDailyLeaderboard } from "@/lib/dailyPuzzle";
 import { effectiveDeckId } from "@/lib/activeDeck";
@@ -104,8 +105,9 @@ function DailyGame({ deckId, cards, roster }) {
   // undefined = haven't checked yet, null = checked and NOT played today,
   // a number = checked and already played with this score.
   const [alreadyPlayed, setAlreadyPlayed] = useState(undefined);
-  const [board, setBoard] = useState([]);
+  const [board, setBoard] = useState(null); // null until the leaderboard has loaded
   const inputRef = useRef(null);
+  const router = useRouter();
 
   useEffect(() => {
     getTodayResult(deckId, roster.email).then((existing) => {
@@ -138,13 +140,31 @@ function DailyGame({ deckId, cards, roster }) {
       getDailyLeaderboard(deckId).then((rows) =>
         setBoard(
           rows
-            .map((r) => ({ name: r.email === roster.email ? "You" : r.name, display: `${r.elapsed_seconds}s` }))
+            .map((r) => ({
+              key: r.email,
+              name: r.email === roster.email ? "You" : r.name,
+              display: `${r.elapsed_seconds}s`,
+              isYou: r.email === roster.email,
+            }))
             .sort((a, b) => parseFloat(a.display) - parseFloat(b.display))
         )
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showLeaderboard, deckId]);
+
+  // Pressing Enter on the results pop-up does what "Back to the deck" does.
+  // It waits a moment first, so the Enter that submitted the answer doesn't
+  // count, and it ignores a held-down key.
+  useEffect(() => {
+    if (!showLeaderboard) return;
+    const readyAt = Date.now() + 500;
+    function onKey(e) {
+      if (e.key === "Enter" && !e.repeat && Date.now() >= readyAt) router.push("/");
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showLeaderboard, router]);
 
   // Still checking on mount -- avoid a flash of the puzzle for someone
   // who's already played.
@@ -156,16 +176,38 @@ function DailyGame({ deckId, cards, roster }) {
     );
   }
 
-  if (showLeaderboard) {
+  // The result and the leaderboard appear as a pop-up. Someone who already
+  // played today gets the same pop-up over an empty page (no peeking at the card).
+  const resultPopup = showLeaderboard && (
+    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/50 px-6">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="bg-green-dark border border-green-light/40 rounded-xl p-6 max-w-xs w-full text-center flex flex-col items-center gap-4 max-h-[90dvh] overflow-y-auto"
+      >
+        <div>
+          <p className="text-sm text-off-white">
+            {alreadyPlayed != null && result !== "correct" ? "Already solved today in" : "Solved in"}
+          </p>
+          <h1 className="text-3xl font-medium text-off-white">{finalTime}s</h1>
+        </div>
+        {board === null ? null : board.some((r) => !r.isYou) ? (
+          <Leaderboard rows={board} />
+        ) : (
+          <p className="text-sm text-off-white">
+            You&apos;re the first to play today! Check back in later to see your place on the leaderboard.
+          </p>
+        )}
+        <Link href="/" className={LINK_BUTTON}>Back to the deck</Link>
+      </div>
+    </div>
+  );
+
+  if (alreadyPlayed != null && result !== "correct") {
     return (
-      <main className="min-h-dvh bg-green-dark flex flex-col items-center justify-center gap-6 px-6 text-center">
+      <main className="min-h-dvh bg-green-dark">
         <Header />
-        <p className="text-sm text-off-white">
-          {alreadyPlayed != null && result !== "correct" ? "Already solved today in" : "Solved in"}
-        </p>
-        <h1 className="text-3xl font-medium text-off-white">{finalTime}s</h1>
-        <Leaderboard title="Today's speed board" rows={board} />
-        <Link href="/" className={`${LINK_BUTTON} mt-4`}>Back to the deck</Link>
+        {resultPopup}
       </main>
     );
   }
@@ -178,7 +220,7 @@ function DailyGame({ deckId, cards, roster }) {
         <Header />
         <InstructionsModal
           storageKey={instructionsStorageKey}
-          title="The Daily Card"
+          title="Have the Fastest Time!"
           onOkay={() => setStartedAt(Date.now())}
         >
           <p>
@@ -221,6 +263,7 @@ function DailyGame({ deckId, cards, roster }) {
           <p className="text-sm text-red">Not quite — try again</p>
         )}
       </form>
+      {resultPopup}
     </main>
   );
 }
