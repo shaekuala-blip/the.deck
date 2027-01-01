@@ -4,12 +4,13 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { getDeck } from "@/lib/decks";
-import { LINK_BUTTON } from "@/lib/styles";
+import { LINK_BUTTON, SIDE_COLUMN } from "@/lib/styles";
 import { getDuelLadder, recordDuelResult } from "@/lib/duelLadder";
 import { createClient } from "@/lib/supabase/client";
 import Header from "@/components/Header";
 import MatchingBoard from "@/components/MatchingBoard";
 import Leaderboard from "@/components/Leaderboard";
+import DuelLadderPanel from "@/components/DuelLadderPanel";
 import AuthGate from "@/components/AuthGate";
 import { useAuth } from "@/components/AuthProvider";
 
@@ -51,6 +52,7 @@ function DuelMatchContent() {
       setLoading(false);
       return;
     }
+    refreshLadder(); // the ladder stays on the side during the duel
     getDeck(deckId).then((d) => {
       if (d) {
         setCards(cardIds.map((id) => d.cards.find((c) => c.id === id)).filter(Boolean));
@@ -127,14 +129,15 @@ function DuelMatchContent() {
     );
   }
 
-  if (result) {
-    const rows = (ladder || []).map((r) => ({
-      key: r.email,
-      name: r.email === roster.email ? `${r.name} (you)` : r.name,
-      display: `#${r.rank}`,
-      isYou: r.email === roster.email,
-    }));
+  const rows = (ladder || []).map((r) => ({
+    key: r.email,
+    name: r.email === roster.email ? `${r.name} (you)` : r.name,
+    display: "",
+    isYou: r.email === roster.email,
+  }));
+  const ladderEmpty = ladder === null ? "Updating the ladder..." : "No duels yet";
 
+  if (result) {
     return (
       <main className="min-h-dvh bg-green-dark flex flex-col items-center justify-center gap-6 px-6 text-center">
         <Header />
@@ -146,11 +149,14 @@ function DuelMatchContent() {
             Your win couldn't be saved to the ladder. Tell your teacher.
           </p>
         )}
-        <Leaderboard
-          title="Duel ladder"
-          rows={rows}
-          emptyMessage={ladder === null ? "Updating the ladder..." : "No duels yet"}
-        />
+        {/* Big screens show the ladder down the right side; phones show it here. */}
+        <aside className={`hidden lg:block ${SIDE_COLUMN}`}>
+          <DuelLadderPanel rows={rows} emptyMessage={ladderEmpty} />
+        </aside>
+        <div className="lg:hidden w-full flex flex-col items-center gap-2">
+          <p className="text-sm text-off-white">Beat someone above you to take their spot</p>
+          <Leaderboard rows={rows} emptyMessage={ladderEmpty} />
+        </div>
         <Link href="/duel" className={`${LINK_BUTTON} mt-2`}>Back to Duel</Link>
       </main>
     );
@@ -160,7 +166,13 @@ function DuelMatchContent() {
     <main className="min-h-dvh bg-green-dark flex flex-col items-center justify-center gap-4 px-4 py-8 overflow-hidden">
       <Header />
       <p className="text-sm text-off-white">Racing against {opponentName}</p>
-      <MatchingBoard cards={cards} onResult={handleResult} disabled={!!result} />
+      <MatchingBoard
+        cards={cards}
+        onResult={handleResult}
+        disabled={!!result}
+        instruction="Drag any two tiles together to pair them"
+        sidePanel={<DuelLadderPanel rows={rows} emptyMessage={ladderEmpty} />}
+      />
     </main>
   );
 }
