@@ -1,15 +1,45 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useParams, usePathname } from "next/navigation";
 import Image from "next/image";
 import { useAuth } from "@/components/AuthProvider";
+import { effectiveDeckId } from "@/lib/activeDeck";
+import { getDeckName } from "@/lib/decks";
+
+// The subject ("Algebra II") for the page you're on: the deck in the address
+// (landing page, deck admin page) or else the person's own deck.
+function useSubject(roster) {
+  const params = useParams();
+  const pathname = usePathname();
+  const [name, setName] = useState(null);
+  const skip = !roster || ["/", "/admin", "/login", "/privacy"].includes(pathname);
+  const fromAddress = params?.deckID || params?.deckId || null;
+
+  useEffect(() => {
+    if (skip) return;
+    let active = true;
+    // effectiveDeckId reads the browser's session storage, so it runs here
+    // (after the page has loaded) instead of during the first render.
+    const deckId = fromAddress || effectiveDeckId(roster);
+    getDeckName(deckId).then((n) => {
+      if (active) setName(n);
+    });
+    return () => {
+      active = false;
+    };
+  }, [skip, fromAddress, roster]);
+
+  return skip ? null : name;
+}
 
 // Logo + burger menu, combined so every page gets both with one line.
 export default function Header() {
   const [open, setOpen] = useState(false);
   const { roster, signOut } = useAuth();
   const isAdmin = roster?.role === "admin";
+  const subject = useSubject(roster);
 
   return (
     <>
@@ -31,6 +61,12 @@ export default function Header() {
         <span className="block w-5 h-0.5 bg-green-dark" />
         <span className="block w-5 h-0.5 bg-green-dark" />
       </button>
+
+      {subject && (
+        // Under the burger menu on every page. z-[600] keeps it beneath the
+        // full-screen phone matching board, which has no room for it.
+        <p className="fixed top-24 left-6 z-[600] text-green-light text-lg font-medium max-w-[190px]">{subject}</p>
+      )}
 
       {open && (
         <div className="fixed inset-0 z-[1000] flex">
