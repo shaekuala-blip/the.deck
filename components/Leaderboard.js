@@ -3,7 +3,7 @@
 // share a name, and React needs something unique per row to keep them apart.
 //
 // Each place is its own sharp-cornered rectangle floating on the page. First
-// place is gold; every other place is pink.
+// place is gold; every other place is off-white.
 export default function Leaderboard({ title, rows, emptyMessage }) {
   return (
     <div className="w-full max-w-xs">
@@ -18,7 +18,7 @@ export default function Leaderboard({ title, rows, emptyMessage }) {
             <li
               key={r.key ?? `${r.name}-${i}`}
               className={`flex items-center justify-between px-3 py-2 text-sm
-                ${i === 0 ? "bg-gold text-gold-dark" : "bg-pink text-red"}
+                ${i === 0 ? "bg-gold text-gold-dark" : "bg-off-white text-green-dark"}
                 ${i === 0 || r.isYou ? "font-medium" : ""}`}
             >
               <span>{i + 1}. {r.name}</span>
