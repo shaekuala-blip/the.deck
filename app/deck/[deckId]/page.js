@@ -152,7 +152,7 @@ function DeckPageContent() {
     <main className="min-h-dvh bg-green-dark flex flex-col items-center justify-center gap-6 sm:gap-10 px-6 py-12 sm:py-24 relative overflow-hidden">
       <Header />
 
-      <ActiveUsersList deckId={deckId} deckName={deck.name} me={roster} />
+      <ActiveUsersList deckId={deckId} me={roster} />
 
       <div className="hidden sm:block w-full">
         <div
@@ -258,7 +258,7 @@ function MobileDeck({ sequence, flipped, onToggleFlip }) {
 
   return (
     <div
-      className="flex sm:hidden flex-col items-center gap-4 w-full mt-28"
+      className="flex sm:hidden flex-col items-center gap-4 w-full mt-36"
       style={{ perspective: 1200 }}
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
