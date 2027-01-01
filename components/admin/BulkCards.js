@@ -1,20 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import { parseTable, dropHeaderRow, parseDate, parseKind } from "@/lib/parseTable";
+import { parseTable, dropHeaderRow, parseDate, parseKind, parseColor } from "@/lib/parseTable";
 import { addCards } from "@/lib/decks";
-import { KINDS, kindLabel } from "@/lib/cardColors";
+import { COLORS, KINDS, KIND_COLORS, defaultColor, kindLabel } from "@/lib/cardColors";
 import CardText from "@/components/CardText";
 
 // Add many cards at once from a spreadsheet. Columns, left to right:
-//   Word | Definition | Type (optional) | Debut date (optional)
+//   Word | Definition | Type (optional) | Debut date (optional) | Color (optional)
+// A card with no color gets the first color of its type (red / blue).
 function parseCards(text, defaultKind) {
   const rows = dropHeaderRow(parseTable(text));
   const cards = [];
   const errors = [];
   rows.forEach((r, i) => {
     const line = i + 1;
-    const [word = "", definition = "", typeText = "", dateText = ""] = r;
+    const [word = "", definition = "", typeText = "", dateText = "", colorText = ""] = r;
     if (!word || !definition) {
       errors.push(`Row ${line}: needs both a word and a definition.`);
       return;
@@ -29,7 +30,14 @@ function parseCards(text, defaultKind) {
       errors.push(`Row ${line}: debut date "${dateText}" isn't a date. Use 2026-01-15 or 1/15/2026.`);
       return;
     }
-    cards.push({ word, definition, kind: kind ?? defaultKind, debutDate });
+    const cardKind = kind ?? defaultKind;
+    const color = parseColor(colorText, KIND_COLORS[cardKind]);
+    if (color === undefined) {
+      const options = KIND_COLORS[cardKind].map((k) => COLORS[k].name).join(", ");
+      errors.push(`Row ${line}: color "${colorText}" isn't one of the ${kindLabel(cardKind).toLowerCase()} colors (${options}).`);
+      return;
+    }
+    cards.push({ word, definition, kind: cardKind, debutDate, color: color ?? defaultColor(cardKind) });
   });
   return { cards, errors };
 }
@@ -69,7 +77,8 @@ export default function BulkCards({ deckId, onAdded }) {
       <ol className="text-xs text-blue/80 list-decimal pl-4 flex flex-col gap-1">
         <li>
           Put your cards in columns: <strong>Word</strong>, <strong>Definition</strong>, then (optional){" "}
-          <strong>Type</strong> and <strong>Debut date</strong>.
+          <strong>Type</strong>, <strong>Debut date</strong> and <strong>Color</strong>. A card with no color starts
+          red (vocabulary) or blue (multiplication facts); you can drag it to another color afterward.
         </li>
         <li>Select the cells, copy them, and paste them below. (Or choose a saved .csv file.)</li>
         <li>
@@ -78,7 +87,7 @@ export default function BulkCards({ deckId, onAdded }) {
         </li>
         <li>
           Subscripts: type <code>x_1</code> to show x with a small 1 below the line (use <code>x_{"{10}"}</code> for
-          longer ones).
+          longer ones). Math: put LaTeX between dollar signs, like <code>{"$\\frac{1}{2}x^2$"}</code>.
         </li>
       </ol>
 
@@ -122,7 +131,10 @@ export default function BulkCards({ deckId, onAdded }) {
               <li key={i} className="flex gap-2 border-b border-blue/15 pb-1">
                 <span className="font-medium shrink-0"><CardText text={c.word} /></span>
                 <span className="truncate"><CardText text={c.definition} /></span>
-                <span className="ml-auto shrink-0 text-blue/60">{kindLabel(c.kind)}</span>
+                <span className="ml-auto shrink-0 text-blue/60 flex items-center gap-1">
+                  <span className="inline-block w-3 h-3 rounded-full" style={{ backgroundColor: COLORS[c.color].hex }} />
+                  {kindLabel(c.kind)}
+                </span>
               </li>
             ))}
           </ul>
