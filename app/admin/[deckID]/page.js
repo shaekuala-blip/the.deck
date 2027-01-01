@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { getDeck, addCard, deleteCard, isDebutToday, setCardColor, setCardKind } from "@/lib/decks";
 import { deleteDeck } from "@/lib/students";
-import { KINDS } from "@/lib/cardColors";
+import { COLORS, KINDS, KIND_COLORS, defaultColor } from "@/lib/cardColors";
 import { LINK_BUTTON } from "@/lib/styles";
 import Header from "@/components/Header";
 import AuthGate from "@/components/AuthGate";
@@ -13,6 +13,8 @@ import CardText from "@/components/CardText";
 import StudentsPanel from "@/components/admin/StudentsPanel";
 import BulkCards from "@/components/admin/BulkCards";
 import ColorOrganizer from "@/components/admin/ColorOrganizer";
+
+const BIG_BUTTON = "px-6 py-3 rounded-lg bg-off-white text-green-dark text-lg";
 
 export default function DeckAdmin() {
   return (
@@ -29,11 +31,9 @@ function DeckAdminContent() {
   const { deckID } = useParams();
   const [deck, setDeck] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [word, setWord] = useState("");
-  const [definition, setDefinition] = useState("");
-  const [kind, setKind] = useState("vocabulary");
-  const [debutDate, setDebutDate] = useState("");
   const [error, setError] = useState(null);
+  const [studentsOpen, setStudentsOpen] = useState(false);
+  const [cardsOpen, setCardsOpen] = useState(false);
 
   function refresh() {
     getDeck(deckID).then(setDeck);
@@ -56,31 +56,15 @@ function DeckAdminContent() {
     refresh();
   }
 
-  function handleAddCard(e) {
-    e.preventDefault();
-    if (!word.trim() || !definition.trim()) return;
-    attempt(async () => {
-      await addCard(deckID, {
-        word: word.trim(),
-        definition: definition.trim(),
-        kind,
-        debutDate: debutDate || null,
-      });
-      setWord("");
-      setDefinition("");
-      setDebutDate("");
-    });
+  // The card changes color on screen right away; the save happens behind it.
+  function handleSetColor(cardId, color) {
+    setDeck((d) => ({ ...d, cards: d.cards.map((c) => (c.id === cardId ? { ...c, color } : c)) }));
+    attempt(() => setCardColor(deckID, cardId, color));
   }
 
   function handleDelete(card) {
     if (!window.confirm(`Delete the card "${card.word}"?`)) return;
     attempt(() => deleteCard(deckID, card.id));
-  }
-
-  // The card changes color on screen right away; the save happens behind it.
-  function handleSetColor(cardId, color) {
-    setDeck((d) => ({ ...d, cards: d.cards.map((c) => (c.id === cardId ? { ...c, color } : c)) }));
-    attempt(() => setCardColor(deckID, cardId, color));
   }
 
   function handleSetKind(cardId, newKind) {
@@ -106,33 +90,124 @@ function DeckAdminContent() {
   }
 
   return (
-    <main className="min-h-dvh bg-green-dark flex flex-col items-center gap-8 px-6 py-24">
+    <main className="min-h-dvh bg-green-dark flex flex-col items-center gap-8 px-6 pt-24 pb-16">
       <Header />
-
-      <div className="text-center">
-        <p className="text-sm text-off-white">Editing</p>
-        <h1 className="text-2xl font-medium mt-1 text-off-white">{deck.name}</h1>
-      </div>
 
       {error && <p className="text-sm text-pink max-w-md text-center">Something went wrong: {error}</p>}
 
-      <div className="w-full max-w-md flex flex-col gap-8">
-        <StudentsPanel deckId={deckID} />
+      <div className="w-full max-w-[1700px]">
+        <ColorOrganizer cards={deck.cards} onSetColor={handleSetColor} />
+      </div>
 
-        <form onSubmit={handleAddCard} className="flex flex-col gap-3 bg-off-white rounded-xl p-5">
-          <p className="text-sm font-medium text-blue">Add a new card</p>
+      <div className="w-full max-w-[1700px] grid grid-cols-1 lg:grid-cols-2 gap-x-10 gap-y-6 items-start">
+        <div className="flex flex-col gap-4 items-start">
+          <button onClick={() => setStudentsOpen((o) => !o)} aria-expanded={studentsOpen} className={BIG_BUTTON}>
+            Manage Students
+          </button>
+          {studentsOpen && (
+            <div className="w-full max-w-md">
+              <StudentsPanel deckId={deckID} />
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-4 items-start">
+          <button onClick={() => setCardsOpen((o) => !o)} aria-expanded={cardsOpen} className={BIG_BUTTON}>
+            Add Cards
+          </button>
+          {cardsOpen && (
+            <div className="w-full max-w-md flex flex-col gap-8">
+              <NewCardForm deckId={deckID} attempt={attempt} />
+              <BulkCards deckId={deckID} onAdded={refresh} />
+              <div className="flex flex-col gap-3">
+                <h2 className="text-xl font-medium text-off-white">All cards ({deck.cards.length})</h2>
+                {deck.cards.length === 0 && <p className="text-sm text-off-white/70">No cards yet.</p>}
+                {deck.cards.map((card) => (
+                  <CardRow key={card.id} card={card} onDelete={handleDelete} onSetKind={handleSetKind} />
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <DeleteDeck deck={deck} />
+    </main>
+  );
+}
+
+// Adding one card. The type comes first -- it decides which colors are on
+// offer. The card starts with the first color of its type (red for
+// vocabulary, blue for multiplication facts); change it here or drag the card
+// to another box later.
+function NewCardForm({ deckId, attempt }) {
+  const [kind, setKind] = useState("");
+  const [color, setColor] = useState("");
+  const [word, setWord] = useState("");
+  const [definition, setDefinition] = useState("");
+  const [debutDate, setDebutDate] = useState("");
+
+  function chooseKind(value) {
+    setKind(value);
+    setColor(value ? defaultColor(value) : "");
+  }
+
+  function handleAdd(e) {
+    e.preventDefault();
+    if (!kind || !word.trim() || !definition.trim()) return;
+    attempt(async () => {
+      await addCard(deckId, {
+        word: word.trim(),
+        definition: definition.trim(),
+        kind,
+        color,
+        debutDate: debutDate || null,
+      });
+      setWord("");
+      setDefinition("");
+      setDebutDate("");
+    });
+  }
+
+  return (
+    <form onSubmit={handleAdd} className="flex flex-col gap-3 bg-off-white rounded-xl p-5">
+      <p className="text-sm font-medium text-blue">Add a new card</p>
+
+      <div className="flex flex-col gap-1">
+        <label className="text-xs text-blue/70">First, choose the type of card</label>
+        <select
+          value={kind}
+          onChange={(e) => chooseKind(e.target.value)}
+          className="border border-blue rounded-lg px-3 py-2 text-sm text-blue bg-off-white"
+        >
+          <option value="" disabled>Choose a type…</option>
+          {KINDS.map((k) => (
+            <option key={k.id} value={k.id}>{k.label}</option>
+          ))}
+        </select>
+      </div>
+
+      {kind && (
+        <>
           <div className="flex flex-col gap-1">
-            <label className="text-xs text-blue/70">Type</label>
-            <select
-              value={kind}
-              onChange={(e) => setKind(e.target.value)}
-              className="border border-blue rounded-lg px-3 py-2 text-sm text-blue bg-off-white"
-            >
-              {KINDS.map((k) => (
-                <option key={k.id} value={k.id}>{k.label}</option>
-              ))}
-            </select>
+            <label className="text-xs text-blue/70">Color (you can change it later by dragging the card)</label>
+            <div className="flex items-center gap-2">
+              <span
+                className="inline-block w-5 h-5 rounded-full shrink-0 border border-blue/30"
+                style={{ backgroundColor: COLORS[color]?.hex }}
+              />
+              <select
+                value={color}
+                onChange={(e) => setColor(e.target.value)}
+                className="flex-1 border border-blue rounded-lg px-3 py-2 text-sm text-blue bg-off-white"
+              >
+                {KIND_COLORS[kind].map((key) => (
+                  <option key={key} value={key}>{COLORS[key].name}</option>
+                ))}
+              </select>
+            </div>
           </div>
+
           <input
             value={word}
             onChange={(e) => setWord(e.target.value)}
@@ -142,14 +217,23 @@ function DeckAdminContent() {
           <textarea
             value={definition}
             onChange={(e) => setDefinition(e.target.value)}
-            placeholder={kind === "multiplication" ? "Problem, like 6 * 7" : "Definition"}
+            placeholder={kind === "multiplication" ? "Factors, like 6 * 7" : "Definition"}
             rows={2}
             className="border border-blue rounded-lg px-3 py-2 text-sm text-blue bg-off-white"
           />
           <p className="text-xs text-blue/70">
-            Subscripts: type <code>y_1</code> to show y with a small 1 below the line (use <code>x_{"{10}"}</code> for
-            longer ones).
+            Subscripts: type <code>y_1</code> for y with a small 1 below the line (<code>x_{"{10}"}</code> for longer
+            ones). Math: put LaTeX between dollar signs, like <code>{"$\\frac{1}{2}x^2$"}</code>.
           </p>
+
+          {(word.trim() || definition.trim()) && (
+            <div className="rounded-lg border border-blue/20 p-3 text-sm text-blue">
+              <p className="text-xs text-blue/60 mb-1">Preview</p>
+              <p className="font-medium"><CardText text={word} /></p>
+              <p><CardText text={definition} /></p>
+            </div>
+          )}
+
           <div className="flex flex-col gap-1">
             <label className="text-xs text-blue/70">
               Debut date (optional) — the day this card gets the gold treatment
@@ -161,39 +245,17 @@ function DeckAdminContent() {
               className="border border-blue rounded-lg px-3 py-2 text-sm text-blue bg-off-white"
             />
           </div>
-          <button type="submit" className="px-4 py-2 rounded-lg bg-green-light text-green-dark text-sm">
-            Add card
-          </button>
-        </form>
+        </>
+      )}
 
-        <BulkCards deckId={deckID} onAdded={refresh} />
-      </div>
-
-      <div className="w-full max-w-5xl flex flex-col gap-3">
-        <div className="text-center">
-          <h2 className="text-xl font-medium text-off-white">Organize by color</h2>
-          <p className="text-xs text-off-white/70 max-w-md mx-auto mt-1">
-            Drag a card into a color space. Cards with the same color show up together in the matching game, so
-            put cards that are easy to confuse in the same color. Cards in &quot;No color yet&quot; are mixed together.
-          </p>
-        </div>
-        <ColorOrganizer cards={deck.cards} onSetColor={handleSetColor} />
-      </div>
-
-      <div className="w-full max-w-md flex flex-col gap-3">
-        <h2 className="text-xl font-medium text-off-white text-center">All cards ({deck.cards.length})</h2>
-        {deck.cards.length === 0 && <p className="text-sm text-off-white/70 text-center">No cards yet.</p>}
-        {deck.cards.map((card) => (
-          <CardRow key={card.id} card={card} onDelete={handleDelete} onSetKind={handleSetKind} />
-        ))}
-      </div>
-
-      <DeleteDeck deck={deck} />
-
-      <Link href="/admin" className={LINK_BUTTON}>
-        Back to all decks
-      </Link>
-    </main>
+      <button
+        type="submit"
+        disabled={!kind}
+        className="px-4 py-2 rounded-lg bg-green-light text-green-dark text-sm disabled:opacity-50"
+      >
+        Add card
+      </button>
+    </form>
   );
 }
 
@@ -202,7 +264,7 @@ function CardRow({ card, onDelete, onSetKind }) {
   return (
     <div
       className={`flex items-center justify-between rounded-lg px-4 py-3 gap-3 ${debut ? "bg-gold-med" : "bg-off-white"}`}
-      style={{ boxShadow: `0 4px 0 0 ${debut ? "var(--color-gold-dark)" : "var(--color-blue)"}` }}
+      style={{ boxShadow: `0 4px 0 0 ${debut ? "var(--color-gold-dark)" : COLORS[card.color].hex}` }}
     >
       <div className="min-w-0">
         <p className={`text-sm font-medium truncate ${debut ? "text-gold-dark" : "text-blue"}`}>
